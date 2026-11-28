@@ -1,8 +1,9 @@
-/*! growspace-e2e-build source=ebaf56ae70c264b3853898c96d721e7750b8f907d426d425633e211bd257e8a6 id=d09c01be3773fe87fde33251bcde0661 */
-import { cg as sharedStyles, i, _ as __decorate, n, y as r, t, e as i$1, x } from './growspace-index-BsfmE8Mc.js';
-import { G as GrowspaceOptionsController } from './growspace-growspace-options-controller-vYJa8DJP.js';
+/*! growspace-e2e-build source=824bc2d8d22a92872a391211b905a6cb6c5d9926ffad27236bcfc05879870025 id=50f2cf9abd238bb5976890687620e9a1 */
+import { cg as sharedStyles, i, _ as __decorate, n, t, e as i$1, x } from './growspace-index-Bd5EGOwZ.js';
+import { G as GrowspaceOptionsController } from './growspace-growspace-options-controller-CBR0p295.js';
+import { c as computeEditorLabel } from './growspace-editor-utils-w_9PFbbe.js';
 
-let GrowspaceAiInsightCardEditor = class GrowspaceAiInsightCardEditor extends i$1 {
+let GrowspaceAnalyticsCardEditor = class GrowspaceAnalyticsCardEditor extends i$1 {
     constructor() {
         super(...arguments);
         this._gsController = new GrowspaceOptionsController(this);
@@ -14,9 +15,6 @@ let GrowspaceAiInsightCardEditor = class GrowspaceAiInsightCardEditor extends i$
         if (changedProps.has('hass') && this.hass) {
             this._gsController.update(this.hass);
         }
-    }
-    get _default_growspace() {
-        return this._config?.default_growspace || '';
     }
     _computeSchema() {
         return this._gsController.filterUnavailableFields([
@@ -31,6 +29,10 @@ let GrowspaceAiInsightCardEditor = class GrowspaceAiInsightCardEditor extends i$
                     },
                 },
             },
+            {
+                name: 'start_in_graph_wall',
+                selector: { boolean: {} },
+            },
         ]);
     }
     _valueChanged(ev) {
@@ -44,9 +46,8 @@ let GrowspaceAiInsightCardEditor = class GrowspaceAiInsightCardEditor extends i$
         }));
     }
     render() {
-        if (!this.hass || !this._config) {
+        if (!this.hass || !this._config)
             return x ``;
-        }
         return x `
       <div class="card-config">
         ${this._gsController.renderEmptyState(this.hass?.language)}
@@ -54,19 +55,18 @@ let GrowspaceAiInsightCardEditor = class GrowspaceAiInsightCardEditor extends i$
           .hass=${this.hass}
           .data=${this._config}
           .schema=${this._computeSchema()}
-          .computeLabel=${(s) => s.name === 'default_growspace' ? 'Target Growspace' : s.name}
+          .computeLabel=${computeEditorLabel}
           @value-changed=${this._valueChanged}
         ></ha-form>
-
         <div class="info-text">
-          This card will provide AI insights and chat functionality targeted toward the selected
-          growspace.
+          Enable Start in Graph Wall to reopen this card in its desktop fullscreen view after a
+          dashboard reload. Exiting the Wall remains temporary until the next reload.
         </div>
       </div>
     `;
     }
 };
-GrowspaceAiInsightCardEditor.styles = [
+GrowspaceAnalyticsCardEditor.styles = [
     sharedStyles,
     i `
       .card-config {
@@ -84,13 +84,13 @@ GrowspaceAiInsightCardEditor.styles = [
 ];
 __decorate([
     n({ attribute: false })
-], GrowspaceAiInsightCardEditor.prototype, "hass", void 0);
+], GrowspaceAnalyticsCardEditor.prototype, "hass", void 0);
 __decorate([
-    r()
-], GrowspaceAiInsightCardEditor.prototype, "_config", void 0);
-GrowspaceAiInsightCardEditor = __decorate([
-    t('growspace-ai-insight-card-editor')
-], GrowspaceAiInsightCardEditor);
+    n({ attribute: false })
+], GrowspaceAnalyticsCardEditor.prototype, "_config", void 0);
+GrowspaceAnalyticsCardEditor = __decorate([
+    t('growspace-analytics-card-editor')
+], GrowspaceAnalyticsCardEditor);
 
-export { GrowspaceAiInsightCardEditor };
-//# sourceMappingURL=growspace-growspace-ai-insight-card-editor-qdTGp2PK.js.map
+export { GrowspaceAnalyticsCardEditor };
+//# sourceMappingURL=growspace-growspace-analytics-card-editor-DSjN_ctr.js.map

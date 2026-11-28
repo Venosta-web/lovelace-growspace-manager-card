@@ -1,3 +1,9 @@
+## [1.3.3](https://github.com/Venosta-web/lovelace-growspace-manager-card/compare/v1.3.2...v1.3.3) (2026-11-28)
+
+### Bug Fixes
+
+* **deps:** update the shipped Zod dependency from 4.4.3 to 4.6.6 for [CVE-2023-54404](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5), in which validating an oversized constrained collection could exhaust memory. Also refresh `fflate` from 0.8.2 to 0.8.3 for [GHSA-px8p-9vwx-vf98](https://github.com/advisories/GHSA-px8p-9vwx-vf98); it reaches the tree only through `@types/three` and is not bundled. ([#1056](https://github.com/Venosta-web/lovelace-growspace-manager-card/issues/1056))
+
 ## [1.3.2](https://github.com/Venosta-web/lovelace-growspace-manager-card/compare/v1.3.1...v1.3.2) (2026-11-03)
 
 ### Bug Fixes

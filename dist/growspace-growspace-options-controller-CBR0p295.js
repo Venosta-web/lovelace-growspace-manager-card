@@ -1,5 +1,5 @@
-/*! growspace-e2e-build source=ebaf56ae70c264b3853898c96d721e7750b8f907d426d425633e211bd257e8a6 id=d09c01be3773fe87fde33251bcde0661 */
-import { x, dk as localize } from './growspace-index-BsfmE8Mc.js';
+/*! growspace-e2e-build source=824bc2d8d22a92872a391211b905a6cb6c5d9926ffad27236bcfc05879870025 id=50f2cf9abd238bb5976890687620e9a1 */
+import { x, dk as localize } from './growspace-index-Bd5EGOwZ.js';
 
 class HassSubscriptionController {
     constructor(host) {
@@ -118,4 +118,4 @@ class GrowspaceOptionsController {
 }
 
 export { GrowspaceOptionsController as G };
-//# sourceMappingURL=growspace-growspace-options-controller-vYJa8DJP.js.map
+//# sourceMappingURL=growspace-growspace-options-controller-CBR0p295.js.map

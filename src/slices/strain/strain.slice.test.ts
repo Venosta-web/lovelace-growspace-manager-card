@@ -595,4 +595,13 @@ describe('StrainDataSchema round-trip', () => {
     expect(parsed.phenotypes.default.description).toBeUndefined();
     expect(parsed.phenotypes.default.flower_days_min).toBeUndefined();
   });
+
+  it('gives a strain stored without meta an empty meta object, not undefined', () => {
+    // Pins `.prefault({})` on meta. Zod 4.6 infers `.optional().prefault({})`
+    // as possibly undefined, so the schema dropped `.optional()`; this keeps
+    // the runtime default that the readers in strain/index.ts rely on.
+    const parsed = StrainDataSchema.parse({ phenotypes: { default: {} } });
+
+    expect(parsed.meta).toEqual({});
+  });
 });
