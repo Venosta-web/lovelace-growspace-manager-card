@@ -10,7 +10,8 @@ import type { HomeAssistant } from 'custom-card-helpers';
 import { createGrowspaceDevice } from '../../src/services/types';
 import type { SupplementalLightsEditor } from '../../src/features/config/components/supplemental-lights-editor';
 
-vi.mock('../../src/slices/growspace/supplemental-lights', () => ({
+vi.mock('../../src/slices/growspace/supplemental-lights', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/slices/growspace/supplemental-lights')>()),
   getSupplementalLights: vi.fn(),
   saveSupplementalLight: vi.fn(),
 }));
@@ -43,10 +44,15 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-async function mount() {
+async function mount(hass: Partial<HomeAssistant> & { entities?: unknown } = {}) {
   vi.mocked(getSupplementalLights).mockResolvedValue(schedule);
   const dialog = document.createElement('config-dialog');
-  dialog.hass = { states: {}, services: {}, user: { is_admin: true } } as HomeAssistant;
+  dialog.hass = {
+    states: {},
+    services: {},
+    user: { is_admin: true },
+    ...hass,
+  } as HomeAssistant;
   dialog.growspaceId = 'tent';
   dialog.devices = [createGrowspaceDevice({ deviceId: 'tent', name: 'Tent' })];
   dialog.growspaceOptions = { tent: 'Tent' };
@@ -68,6 +74,26 @@ function button(editor: SupplementalLightsEditor, label: string) {
 }
 
 describe('Supplemental Lights editor', () => {
+  it("never offers Growspace Manager's own switches as an output", async () => {
+    const state = (entity_id: string) => ({
+      entity_id,
+      state: 'off',
+      attributes: {},
+      last_changed: '',
+      last_updated: '',
+      context: { id: '', user_id: null },
+    });
+    const { editor } = await mount({
+      states: {
+        'switch.relay': state('switch.relay'),
+        'switch.tent_automation': state('switch.tent_automation'),
+      },
+      entities: { 'switch.tent_automation': { platform: 'growspace_manager' } },
+    });
+
+    expect(editor.entityOptions).toEqual(['switch.relay']);
+  });
+
   it('previews both endpoints of a window crossing local midnight and saves multiple windows', async () => {
     const { editor } = await mount();
     expect(editor.shadowRoot?.textContent).toMatch(/Current window ·\s+21:00–07:00/);

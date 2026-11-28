@@ -62,6 +62,7 @@ import '../features/config/components/config-growlight-tab';
 import '../features/config/components/supplemental-lights-editor';
 import {
   getSupplementalLights,
+  supplementalOutputOptions,
   saveSupplementalLight,
   type SupplementalLightEdit,
   type SupplementalLightSchedule,
@@ -1639,6 +1640,22 @@ export class ConfigDialog extends LitElement {
    */
   @state() private _acInfinityPrefillWarnings: Record<string, string[]> = {};
 
+  private _supplementalOutputsMemo?: {
+    entities: string[];
+    registry: EntityRegistrySnapshot;
+    outputs: string[];
+  };
+
+  /** Supplemental Light outputs, stable while the entity list and registry are. */
+  private _supplementalOutputs(entities: string[]): string[] {
+    const registry = this._entityRegistry;
+    const memo = this._supplementalOutputsMemo;
+    if (memo?.entities === entities && memo.registry === registry) return memo.outputs;
+    const outputs = supplementalOutputOptions(entities, registry);
+    this._supplementalOutputsMemo = { entities, registry, outputs };
+    return outputs;
+  }
+
   /** The frontend entity registry (`hass.entities`), untyped on the hass type. */
   private get _entityRegistry(): EntityRegistrySnapshot {
     return (this.hass as unknown as { entities?: EntityRegistrySnapshot }).entities ?? {};
@@ -2289,7 +2306,9 @@ export class ConfigDialog extends LitElement {
                 : undefined}
               .readError=${this._supplementalReadError}
               .edit=${this._sm.supplementalLightEdit}
-              .entityOptions=${deps.entityOptions(['light', 'switch'], null)}
+              .entityOptions=${this._supplementalOutputs(
+                deps.entityOptions(['light', 'switch'], null)
+              )}
               .canEdit=${this.hass?.user?.is_admin ?? false}
               @supplemental-edit-changed=${(
                 event: CustomEvent<SupplementalLightEdit | undefined>
