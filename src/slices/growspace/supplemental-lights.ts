@@ -64,3 +64,15 @@ export function saveSupplementalLight(
     saveResultSchema
   );
 }
+
+/**
+ * Light and switch entities a Supplemental Light may drive. Growspace
+ * Manager's own switches (automation, irrigation armed) are controls rather
+ * than outputs, and the backend refuses them, so they are never offered.
+ */
+export function supplementalOutputOptions(
+  entityIds: readonly string[],
+  registry: Readonly<Record<string, { platform?: string } | undefined>>
+): string[] {
+  return entityIds.filter((entityId) => registry[entityId]?.platform !== 'growspace_manager');
+}
