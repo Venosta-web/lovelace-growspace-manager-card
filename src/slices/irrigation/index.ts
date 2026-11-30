@@ -743,20 +743,6 @@ export async function assignIrrigationProgram(
 }
 
 /**
- * Opt a growspace in or out of unattended [[Irrigation Program]] progression.
- *
- * A **sparse** `set_irrigation_settings` carrying this one field, unlike
- * `saveIrrigationSettings` below, which persists the whole buffered form. The
- * toggle is a single consent gesture on the Program tab and re-sending the pump
- * entities and durations beside it would quietly make another tab's draft part
- * of it. The service takes every field but the growspace id as optional, so a
- * one-field call is the contract rather than a shortcut through it.
- *
- * Turning it **on** is what makes the current slot due: the next evaluation
- * stamps it. That is a consequence the caller must have put to the grower
- * first — nothing here asks.
- */
-/**
  * Turn on a degraded zone's [[Replay Fallback]] (ADR-0062): the "turn on
  * replay" link of a holding zone's banner. A zone edit commits behind the
  * layout revision guard, so a conflict is thrown to the caller and nothing is
@@ -779,6 +765,20 @@ export async function turnOnZoneReplay(
   );
 }
 
+/**
+ * Opt a growspace in or out of unattended [[Irrigation Program]] progression.
+ *
+ * A **sparse** `set_irrigation_settings` carrying this one field, unlike
+ * `saveIrrigationSettings` below, which persists the whole buffered form. The
+ * toggle is a single consent gesture on the Program tab and re-sending the pump
+ * entities and durations beside it would quietly make another tab's draft part
+ * of it. The service takes every field but the growspace id as optional, so a
+ * one-field call is the contract rather than a shortcut through it.
+ *
+ * Turning it **on** is what makes the current slot due: the next evaluation
+ * stamps it. That is a consequence the caller must have put to the grower
+ * first — nothing here asks.
+ */
 export async function setProgramAutoAdvance(growspaceId: string, enabled: boolean): Promise<void> {
   await runIrrigationCommand({
     kind: 'settings',

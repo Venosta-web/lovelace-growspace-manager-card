@@ -47,7 +47,7 @@ const toneColors = css`
     color: var(--gm-status-warning);
   }
   .tone-info {
-    color: var(--info-color, #039be5);
+    color: var(--gm-info-color);
   }
 `;
 
@@ -93,7 +93,7 @@ export class IrrigationZoneScope extends LitElement {
         background: rgba(255, 255, 255, 0.06);
       }
       button:focus-visible {
-        outline: 2px solid var(--primary-color, #03a9f4);
+        outline: 2px solid var(--gm-primary-color);
         outline-offset: -2px;
       }
       button[aria-pressed='true'] {
@@ -117,19 +117,22 @@ export class IrrigationZoneScope extends LitElement {
     if (!vm?.visible) return nothing;
     return html`<div class="seg" role="group" aria-label="Irrigation scope">
       ${vm.options.map(
-        (option) => html`<button
-          type="button"
-          aria-pressed=${option.id === vm.selected ? 'true' : 'false'}
-          @click=${() => this._choose(option.id)}
-        >
-          ${option.color
-            ? html`<span class="dot" style="background:${option.color}"></span>`
-            : nothing}${option.label}${option.glyph
-            ? html`<span class="glyph tone-${option.tone}" aria-hidden="true">${option.glyph}</span>`
-            : nothing}${option.status && option.glyph
-            ? html`<span class="visually-hidden">${option.status}</span>`
-            : nothing}
-        </button>`
+        (option) =>
+          html`<button
+            type="button"
+            aria-pressed=${option.id === vm.selected ? 'true' : 'false'}
+            @click=${() => this._choose(option.id)}
+          >
+            ${option.color
+              ? html`<span class="dot" style="background:${option.color}"></span>`
+              : nothing}${option.label}${option.glyph
+              ? html`<span class="glyph tone-${option.tone}" aria-hidden="true"
+                  >${option.glyph}</span
+                >`
+              : nothing}${option.status && option.glyph
+              ? html`<span class="visually-hidden">${option.status}</span>`
+              : nothing}
+          </button>`
       )}
     </div>`;
   }
@@ -177,12 +180,12 @@ export class IrrigationZonePanel extends LitElement {
         all: unset;
         margin-top: 6px;
         display: inline-block;
-        color: var(--primary-color, #03a9f4);
+        color: var(--gm-primary-color);
         text-decoration: underline;
         cursor: pointer;
       }
       .replay-link:focus-visible {
-        outline: 2px solid var(--primary-color, #03a9f4);
+        outline: 2px solid var(--gm-primary-color);
         outline-offset: 2px;
       }
       .replay-link:disabled {
@@ -299,12 +302,18 @@ export class IrrigationZonePanel extends LitElement {
         >
       </div>
       <dl class="facts">
-        <div><dt>Phase</dt> <dd>${card.phase}</dd></div>
+        <div>
+          <dt>Phase</dt>
+          <dd>${card.phase}</dd>
+        </div>
         <div>
           <dt>VWC${card.vwcSource ? ` (${card.vwcSource})` : ''}</dt>
           <dd>${card.vwc}</dd>
         </div>
-        <div><dt>Target</dt> <dd>${card.target}</dd></div>
+        <div>
+          <dt>Target</dt>
+          <dd>${card.target}</dd>
+        </div>
         <div>
           <dt>Calibration Confidence</dt>
           <dd class="small">${card.calibration}</dd>

@@ -65,7 +65,10 @@ describe('<irrigation-zone-scope>', () => {
   });
 
   it('offers Whole tent and each zone, pressing the chosen scope', async () => {
-    const el = await mount<IrrigationZoneScope>('irrigation-zone-scope', scopeVm({ selected: 'z2' }));
+    const el = await mount<IrrigationZoneScope>(
+      'irrigation-zone-scope',
+      scopeVm({ selected: 'z2' })
+    );
     const group = el.shadowRoot!.querySelector('[role="group"]')!;
     expect(group.getAttribute('aria-label')).toBe('Irrigation scope');
     expect(buttons(el).map((b) => b.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
