@@ -27,11 +27,16 @@ import {
 import '../../shared/ui/gs-help-tooltip';
 import type { SafetyView } from '../../../slices/safety';
 import { statusTokens } from '../../../styles/status.styles';
+import type { ZoneScopeViewModel } from '../viewmodels/zone-scope.viewmodel';
+import './irrigation-zone-scope';
 
 @customElement('irrigation-overview-tab')
 export class IrrigationOverviewTab extends LitElement {
   @property({ attribute: false }) vm!: OverviewTabViewModel;
   @property({ attribute: false }) safetyView: SafetyView | null = null;
+  /** The Irrigation Zone scope Overview reads (growspace_manager ADR-0066). */
+  @property({ attribute: false }) zoneScope: ZoneScopeViewModel | null = null;
+  @property({ attribute: false }) pendingReplay: string | null = null;
 
   static styles = [
     dialogStyles,
@@ -155,12 +160,21 @@ export class IrrigationOverviewTab extends LitElement {
 
   render(): TemplateResult {
     const vm = this.vm;
+    const zones = html`<irrigation-zone-panel
+      .vm=${this.zoneScope}
+      .pendingReplay=${this.pendingReplay}
+    ></irrigation-zone-panel>`;
+    // A zone's scope reads that zone alone. The diagnostics below are the
+    // growspace's default-zone mirrors, which would describe another zone.
+    if (this.zoneScope?.statusCard) {
+      return html`${this._renderSafetyBanners()}${zones}`;
+    }
     if (!vm || vm.unavailable) {
-      return html`${this._renderSafetyBanners()}${this._renderUnavailable()}`;
+      return html`${this._renderSafetyBanners()}${zones}${this._renderUnavailable()}`;
     }
 
     return html`
-      ${this._renderSafetyBanners()} ${this._renderScoreHeader(vm)}
+      ${this._renderSafetyBanners()}${zones} ${this._renderScoreHeader(vm)}
       <div class="cs-metric-grid">
         ${this._renderOvernightDrybackCard(vm.overnightDryback)}
         ${this._renderInCycleDrybackCard(vm.inCycleDryback)} ${this._renderEcTrendCard(vm.ecTrend)}

@@ -595,3 +595,38 @@ export const AssignIrrigationProgramResultSchema = z.object({
   growspace_id: z.string(),
   irrigation_program_id: z.string().nullable(),
 });
+
+export const ZoneCellSchema = z.tuple([z.number(), z.number()]);
+
+/** One probe of a zone's inventory (ADR-0059), as `probe_documents` emits it. */
+export const ZoneProbeSchema = z.object({
+  entity_id: z.string(),
+  quantity: z.string(),
+  role: z.enum(['control', 'witness']),
+  cell: ZoneCellSchema.nullable().optional(),
+  name: z.string().nullable().optional(),
+  // Live on the growspace's zones array; absent from an edit reply and from the
+  // probe a Control Measurement names.
+  health: z.enum(['available', 'unavailable']).optional(),
+});
+
+/**
+ * The authoritative reply to every zone edit: the committed membership and the
+ * layout revision it now stands at (ADR-0057). The runtime facts ride the
+ * growspace payload, which the coordinator refreshes after the commit.
+ */
+export const ZoneEditResultSchema = z.object({
+  growspace_id: z.string(),
+  layout_revision: z.number().int().nonnegative(),
+  zones: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      order: z.number(),
+      cells: z.array(ZoneCellSchema),
+      valves: z.array(z.string()),
+      probes: z.array(ZoneProbeSchema),
+      degraded_fallback: z.enum(['hold', 'replay']),
+    })
+  ),
+});

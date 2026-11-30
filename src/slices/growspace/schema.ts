@@ -7,8 +7,11 @@ import {
   IrrigationProgramSchema,
   IrrigationRecipeSchema,
   SteeringModeSchema,
+  ZoneCellSchema,
+  ZoneProbeSchema,
 } from '../irrigation/schema';
 import { TimedNotificationSchema } from '../notification/schema';
+import { SafetyReasonSchema } from '../safety/schema';
 import {
   ClimateFailSafeConfigSchema,
   LightLeakConfigSchema,
@@ -294,6 +297,90 @@ const EcStateSchema = z.object({
   runoff_pct_target: z.number().nullable().optional(),
   halt_irrigation: z.boolean().optional(),
 });
+
+const nullableString = z.string().nullable().optional();
+
+/** One replay shot laid onto today's lights-on (ADR-0062). */
+const ReplayShotSchema = z.object({
+  at: z.string(),
+  planned_s: z.number(),
+  reference_day: z.string(),
+  reference_attempt_id: z.string(),
+});
+
+/**
+ * One [[Irrigation Zone]] (ADR-0057) with the runtime facts its scope, banner
+ * and [[Zone Headline]] read (ADR-0066). Everything past `id`/`name` is
+ * optional: the shipped release emits only the recipe facts. Cause and state
+ * codes stay strings so a code a newer backend adds still parses.
+ */
+const IrrigationZoneSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  order: z.number().optional(),
+  cells: z.array(ZoneCellSchema).optional(),
+  valves: z.array(z.string()).optional(),
+  probes: z.array(ZoneProbeSchema).optional(),
+  degraded_fallback: z.enum(['hold', 'replay']).optional(),
+  plant_count: z.number().optional(),
+  irrigation_config: IrrigationConfigSchema.optional(),
+  irrigation_strategy: IrrigationStrategySchema.optional(),
+  program: GrowspaceProgramStateSchema.nullable().optional(),
+  applied_recipe: AppliedRecipeSchema.nullable().optional(),
+  recipe_applied_at: nullableString,
+  recipe_updated: z.boolean().optional(),
+  applied_recipe_drifted: z.boolean().nullable().optional(),
+  active_steering_phase: nullableString,
+  phase_changed_at: nullableString,
+  vwc: z.number().nullable().optional(),
+  control_measurement: z
+    .object({
+      value: z.number().nullable(),
+      observed_at: z.string().nullable(),
+      cause: z.string().nullable(),
+      invalid_since: z.string().nullable(),
+      validity_window_seconds: z.number().nullable(),
+      probe: ZoneProbeSchema.nullable(),
+      substitute_for: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
+  // [[Degraded Control]]: why the elected probe cannot be trusted, and since when.
+  degraded_control: z.object({ cause: z.string(), since: z.string() }).nullable().optional(),
+  // The witness steering in its place, with its learned offset (ADR-0059).
+  witness_substitution: z
+    .object({ entity_id: z.string(), offset: z.number(), since: z.string() })
+    .nullable()
+    .optional(),
+  // An active [[Replay Fallback]]; null whenever the zone is not replaying.
+  fallback: z
+    .object({
+      reference_day: z.string(),
+      cause: z.string().nullable(),
+      shots_left: z.array(ReplayShotSchema),
+    })
+    .nullable()
+    .optional(),
+  // The [[Reference Day]] a replay would repeat, reported even while holding.
+  reference_day: nullableString,
+  replay_shots_left: z.array(ReplayShotSchema).optional(),
+  state: z.string().optional(),
+  reasons: z.array(SafetyReasonSchema).optional(),
+  last_cycle_timestamp: nullableString,
+  next_scheduled_cycle: nullableString,
+  projected_shot_window: z.object({ start: z.string(), end: z.string() }).nullable().optional(),
+  substrate: SubstrateMetricsSchema.nullable().optional(),
+  ec_state: EcStateSchema.nullable().optional(),
+});
+
+export type SerializedIrrigationZone = z.infer<typeof IrrigationZoneSchema>;
+
+const IrrigationSupplySchema = z.object({
+  open_zone_id: z.string().nullable(),
+  claims: z.array(z.object({ zone_id: z.string(), due_at: z.string(), source: z.string() })),
+});
+
+export type SerializedIrrigationSupply = z.infer<typeof IrrigationSupplySchema>;
 
 export const CirculationFanConfigSchema = z.object({
   enabled: z.boolean(),
@@ -612,18 +699,10 @@ export const GrowspaceAPIResponseSchema = z.object({
       // dialog's Recipe tab seeds from the device it already has.
       recipes: z.record(z.string(), IrrigationRecipeSchema).optional(),
       recipe_updated: z.boolean().optional(),
-      zones: z
-        .array(
-          z.object({
-            id: z.string(),
-            name: z.string(),
-            applied_recipe: AppliedRecipeSchema.nullable().optional(),
-            recipe_updated: z.boolean().optional(),
-            applied_recipe_drifted: z.boolean().nullable().optional(),
-            program: GrowspaceProgramStateSchema.nullable().optional(),
-          })
-        )
-        .optional(),
+      zones: z.array(IrrigationZoneSchema).optional(),
+      // The shared supply (ADR-0061): the zone the pump is serving and the
+      // claims waiting for it, in service order.
+      supply: IrrigationSupplySchema.optional(),
       // Default-zone mirror. Drift compares live values with the stamped
       // Applied Recipe copy; a newer library revision is a separate fact.
       applied_recipe_drifted: z.boolean().nullable().optional(),

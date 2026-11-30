@@ -583,6 +583,7 @@ export class GrowspaceAdapter {
       volumeModeCapable: irrigation?.volume_mode_capable ?? false,
       irrigationRecipes,
       irrigationZones: irrigation?.zones,
+      irrigationSupply: irrigation?.supply,
       irrigationPrograms,
       irrigationProgram,
       // `?? null` keeps "the backend omitted the key" and "the question does not

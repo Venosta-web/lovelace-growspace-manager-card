@@ -68,7 +68,9 @@ import {
   assignIrrigationProgram,
   setProgramAutoAdvance,
   irrigationPrograms$,
+  turnOnZoneReplay,
 } from '../../../slices/irrigation';
+import { WSError } from '../../../services/errors';
 import { resetWaterTracking } from '../../../slices/growspace';
 import { createEnvironmentChangeAdapter } from '../../../slices/growspace/environment-change.adapter';
 import { applyTankConfigChange } from '../../config/environment-change';
@@ -99,6 +101,13 @@ import {
   type OverviewTabViewModel,
 } from '../viewmodels/overview-tab.viewmodel';
 import { createShellViewModel, type ShellViewModel } from '../viewmodels/shell.viewmodel';
+// Irrigation Zones are a scope over this dialog (growspace_manager ADR-0066).
+import {
+  createZoneScopeViewModel,
+  createZoneText,
+  type ZoneScopeViewModel,
+} from '../viewmodels/zone-scope.viewmodel';
+import '../components/irrigation-zone-scope';
 // Decomposed Tanks tab (ADR-0019): the first *draft* tab adapter.
 import {
   createTanksTabViewModel,
@@ -326,6 +335,16 @@ export class IrrigationDialog extends LitElement {
     this._caps
   );
   private _overviewVmController = new StoreController(this, this._overviewVm);
+  /** The chosen Irrigation Zone scope; null is Whole tent. */
+  private _zoneScopeAtom = atom<string | null>(null);
+  private _zoneScopeVm: ReadableAtom<ZoneScopeViewModel> = createZoneScopeViewModel(
+    this._deviceAtom,
+    this._zoneScopeAtom,
+    atom(createZoneText(() => this.hass))
+  );
+  private _zoneScopeVmController = new StoreController(this, this._zoneScopeVm);
+  /** The zone whose "turn on replay" request is in flight. */
+  @state() private _pendingReplay: string | null = null;
   /** Tanks tab ViewModel — the first *draft* tab adapter ($sm-first, no $caps). */
   private _tanksVm: ReadableAtom<TanksTabViewModel> = createTanksTabViewModel(
     this._smAtom,
@@ -930,6 +949,7 @@ export class IrrigationDialog extends LitElement {
       this._hasPumpAtom.set(this._hasPump);
     }
     if (changedProps.has('open') && this.open) {
+      this._zoneScopeAtom.set(null);
       this._initializeState();
       this._fetchStageAnalytics();
       this._ecRampFetched = false;
@@ -1304,6 +1324,36 @@ export class IrrigationDialog extends LitElement {
     this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
   }
 
+  private _onZoneScopeChange = (e: CustomEvent<{ zoneId: string | null }>) => {
+    this._zoneScopeAtom.set(e.detail.zoneId);
+  };
+
+  /**
+   * Turn on a holding zone's Replay Fallback from its banner. The edit is
+   * guarded by the layout revision this dialog last saw; a conflict is reported
+   * and nothing is merged — the refreshed payload carries the zones as they are.
+   */
+  private _onZoneReplayRequest = async (e: CustomEvent<{ zoneId: string }>) => {
+    const device = this.device;
+    if (!device || this._pendingReplay) return;
+    if (device.layoutRevision === undefined) {
+      this._showErrorToast('Could not turn on replay: this growspace has no layout revision yet.');
+      return;
+    }
+    this._pendingReplay = e.detail.zoneId;
+    try {
+      await turnOnZoneReplay(device.deviceId, e.detail.zoneId, device.layoutRevision);
+    } catch (err) {
+      this._showErrorToast(
+        err instanceof WSError && err.code === 'conflict'
+          ? 'The zones changed since this dialog loaded. Reload and try again.'
+          : `Could not turn on replay: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      this._pendingReplay = null;
+    }
+  };
+
   private _showErrorToast(message: string) {
     this._sm = transition(this._sm, { type: 'SET_TOAST', message });
     setTimeout(() => {
@@ -1453,6 +1503,7 @@ export class IrrigationDialog extends LitElement {
     ];
     const visibleNav = NAV.filter((n) => visible.includes(n.id));
     const currentLabel = visibleNav.find((n) => n.id === this._sm.activeTab)?.label ?? '';
+    const zoneScope = this._zoneScopeVmController.value;
 
     return html`
       <gs-dialog
@@ -1472,7 +1523,12 @@ export class IrrigationDialog extends LitElement {
             <div class="v1-content">
               <div class="v1-content-header">
                 <div class="growspace-crumb">Growspace</div>
-                <div class="growspace-pill">${this.growspaceName}</div>
+                ${zoneScope.visible
+                  ? html`<irrigation-zone-scope
+                      .vm=${zoneScope}
+                      @zone-scope-change=${this._onZoneScopeChange}
+                    ></irrigation-zone-scope>`
+                  : html`<div class="growspace-pill">${this.growspaceName}</div>`}
                 <div style="flex:1;"></div>
                 <div class="content-section-title">${currentLabel}</div>
               </div>
@@ -1635,6 +1691,9 @@ export class IrrigationDialog extends LitElement {
         // tabs below still render through their inline `_renderXTab()` methods.
         return html`<irrigation-overview-tab
           .vm=${this._overviewVmController.value}
+          .zoneScope=${this._zoneScopeVmController.value}
+          .pendingReplay=${this._pendingReplay}
+          @zone-replay-request=${this._onZoneReplayRequest}
           .safetyView=${this.device
             ? deriveSafetyView(
                 this.device.deviceId,
