@@ -890,6 +890,16 @@ const ACTION_ERROR_MESSAGES: Record<string, string> = {
   'apply-recipe': 'Failed to apply irrigation recipe',
   'assign-program': 'Failed to assign the irrigation program',
   'set-program-auto-advance': 'Failed to change program auto-advance',
+  'turn-on-zone-replay': 'Failed to turn on replay',
+};
+
+/**
+ * Copy for a layout revision conflict (ADR-0032), per action. A zone edit is
+ * refused rather than merged when the zones moved under the dialog, and the
+ * grower's way out is a reload, not a retry of the same request.
+ */
+const CONFLICT_MESSAGES: Record<string, string> = {
+  'turn-on-zone-replay': 'The zones changed since this dialog loaded. Reload and try again.',
 };
 
 /**
@@ -914,6 +924,8 @@ function validationMessage(error: unknown): string | null {
 }
 
 export function actionErrorMessage(action: string, error?: unknown): string {
+  const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
+  if (code === 'conflict' && CONFLICT_MESSAGES[action]) return CONFLICT_MESSAGES[action];
   const typed = TYPED_MESSAGE_ACTIONS.has(action) ? validationMessage(error) : null;
   return typed ?? ACTION_ERROR_MESSAGES[action] ?? 'Operation failed';
 }

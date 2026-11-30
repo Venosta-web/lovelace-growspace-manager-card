@@ -85,7 +85,11 @@ import {
   type SteeringPhase,
 } from './irrigation-command';
 import type { IrrigationMode, PhaseWindows, IrrigationAnalytics } from './schema';
-import { IrrigationAnalyticsSchema, ZoneEditResultSchema } from './schema';
+import {
+  IrrigationAnalyticsSchema,
+  UpdateIrrigationZonePayloadSchema,
+  ZoneEditResultSchema,
+} from './schema';
 import {
   patchDeviceIrrigationConfig,
   patchDeviceProgramBinding,
@@ -753,16 +757,13 @@ export async function turnOnZoneReplay(
   zoneId: string,
   expectedLayoutRevision: number
 ): Promise<void> {
-  await hassCall(
-    'growspace_manager/update_irrigation_zone',
-    {
-      growspace_id: growspaceId,
-      expected_layout_revision: expectedLayoutRevision,
-      zone_id: zoneId,
-      degraded_fallback: 'replay',
-    },
-    ZoneEditResultSchema
-  );
+  const payload: z.infer<typeof UpdateIrrigationZonePayloadSchema> = {
+    growspace_id: growspaceId,
+    expected_layout_revision: expectedLayoutRevision,
+    zone_id: zoneId,
+    degraded_fallback: 'replay',
+  };
+  await hassCall('growspace_manager/update_irrigation_zone', payload, ZoneEditResultSchema);
 }
 
 /**

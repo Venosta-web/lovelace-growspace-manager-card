@@ -598,6 +598,9 @@ export const AssignIrrigationProgramResultSchema = z.object({
 
 export const ZoneCellSchema = z.tuple([z.number(), z.number()]);
 
+/** What a degraded zone does without a trustworthy probe (ADR-0062). */
+export const DegradedFallbackSchema = z.enum(['hold', 'replay']);
+
 /** One probe of a zone's inventory (ADR-0059), as `probe_documents` emits it. */
 export const ZoneProbeSchema = z.object({
   entity_id: z.string(),
@@ -610,10 +613,19 @@ export const ZoneProbeSchema = z.object({
   health: z.enum(['available', 'unavailable']).optional(),
 });
 
+/** `update_irrigation_zone`, as the "turn on replay" link sends it. */
+export const UpdateIrrigationZonePayloadSchema = z.strictObject({
+  growspace_id: z.string(),
+  expected_layout_revision: z.number().int().nonnegative(),
+  zone_id: z.string(),
+  degraded_fallback: DegradedFallbackSchema,
+});
+
 /**
  * The authoritative reply to every zone edit: the committed membership and the
  * layout revision it now stands at (ADR-0057). The runtime facts ride the
- * growspace payload, which the coordinator refreshes after the commit.
+ * growspace payload, which the coordinator refreshes after the commit — so the
+ * card reads none of this reply; it is declared to validate the round trip.
  */
 export const ZoneEditResultSchema = z.object({
   growspace_id: z.string(),
@@ -626,7 +638,7 @@ export const ZoneEditResultSchema = z.object({
       cells: z.array(ZoneCellSchema),
       valves: z.array(z.string()),
       probes: z.array(ZoneProbeSchema),
-      degraded_fallback: z.enum(['hold', 'replay']),
+      degraded_fallback: DegradedFallbackSchema,
     })
   ),
 });

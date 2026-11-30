@@ -184,7 +184,10 @@ describe('deriveZoneBanner – one sentence per troubled zone', () => {
   it('says since when a holding zone has had no trustworthy probe', () => {
     const banner = deriveZoneBanner(zone(degraded('stale')), IDLE_SUPPLY, TEXT)!;
     expect(banner.tone).toBe('error');
-    expect(banner.sentence).toContain('No trustworthy probe since 09:10. Holding');
+    expect(banner.sentence).toBe(
+      'No trustworthy probe since 09:10 — holding, with no VWC shots until it recovers; ' +
+        'no clean day to replay yet.'
+    );
   });
 
   it('offers replay on a holding zone, naming the Reference Day at 80%', () => {
@@ -199,7 +202,7 @@ describe('deriveZoneBanner – one sentence per troubled zone', () => {
   it('offers no replay link when there is no Reference Day to repeat', () => {
     const banner = deriveZoneBanner(zone(degraded('stale')), IDLE_SUPPLY, TEXT)!;
     expect(banner.replay).toBeNull();
-    expect(banner.sentence).toContain('No clean day to replay yet.');
+    expect(banner.sentence).toContain('no clean day to replay yet');
   });
 
   it('offers no replay link on a zone already set to replay', () => {
@@ -208,7 +211,9 @@ describe('deriveZoneBanner – one sentence per troubled zone', () => {
       degraded_fallback: 'replay',
       reference_day: '2026-11-28',
     });
-    expect(deriveZoneBanner(z, IDLE_SUPPLY, TEXT)!.replay).toBeNull();
+    const banner = deriveZoneBanner(z, IDLE_SUPPLY, TEXT)!;
+    expect(banner.replay).toBeNull();
+    expect(banner.sentence).toContain('replay will repeat day 2026-11-28 at 80%');
   });
 
   it('names both the probe and the emitter for probe_unresponsive', () => {
@@ -216,7 +221,7 @@ describe('deriveZoneBanner – one sentence per troubled zone', () => {
     const banner = deriveZoneBanner(z, IDLE_SUPPLY, TEXT)!;
     expect(banner.title).toBe('Probe not responding');
     expect(banner.sentence).toBe(
-      'VWC on TEROS A stayed flat through 3 shots. Holding — check TEROS A is in the pot ' +
+      'VWC on TEROS A stayed flat through 3 shots — holding; check TEROS A is in the pot ' +
         'and the emitter on switch.valve_1 is dripping.'
     );
     expect(banner.replay?.label).toBe('Turn on replay to repeat day 2026-11-28 at 80%');
@@ -225,18 +230,32 @@ describe('deriveZoneBanner – one sentence per troubled zone', () => {
   it('counts the replay shots left before P2 stop', () => {
     const banner = deriveZoneBanner(zone(replaying), IDLE_SUPPLY, TEXT)!;
     expect(banner.tone).toBe('warning');
+    expect(banner.title).toBe('Probe stopped reporting');
     expect(banner.sentence).toBe(
-      'No trustworthy probe since 09:10. Replaying day 2026-11-28’s shots at 80% — ' +
-        '2 left before P2 stop.'
+      'Replaying day 2026-11-28’s shots at 80% since 09:10 — 2 left before P2 stop.'
     );
     expect(banner.replay).toBeNull();
+  });
+
+  it('still names the probe and the emitter while replaying a probe_unresponsive episode', () => {
+    const z = zone({
+      ...replaying,
+      degraded_control: { cause: 'probe_unresponsive', since: '2026-11-30T09:10:00+01:00' },
+    });
+    const banner = deriveZoneBanner(z, IDLE_SUPPLY, TEXT)!;
+    expect(banner.title).toBe('Probe not responding');
+    expect(banner.sentence).toBe(
+      'Replaying day 2026-11-28’s shots at 80% since 09:10 — 2 left before P2 stop; ' +
+        'check TEROS A is in the pot and the emitter on switch.valve_1 is dripping.'
+    );
   });
 
   it('names the substituting witness, its offset, and that learning is paused', () => {
     const banner = deriveZoneBanner(zone(substituting), queued(), TEXT)!;
     expect(banner.title).toBe('Steering on witness');
     expect(banner.sentence).toBe(
-      'TEROS A cannot be trusted. Steering on witness TEROS B (offset +1.5 pts) since 10:05 — learning paused.'
+      'TEROS A cannot be trusted, so the zone has steered on witness TEROS B ' +
+        '(offset +1.5 pts) since 10:05 — learning paused.'
     );
   });
 });
@@ -255,7 +274,7 @@ function vm(d: GrowspaceDevice | undefined, scope: string | null = null) {
   return createZoneScopeViewModel(
     atom<GrowspaceDevice | undefined>(d),
     atom<string | null>(scope),
-    atom<ZoneText>(TEXT)
+    TEXT
   ).get();
 }
 
@@ -266,6 +285,7 @@ describe('createZoneScopeViewModel – single zone', () => {
   it('shows no scope control and no banner on an untroubled single zone', () => {
     const v = vm(device([zone({ name: '' })]));
     expect(v.visible).toBe(false);
+    expect(v.hidesGrowspaceDiagnostics).toBe(false);
     expect(v.banners).toEqual([]);
     expect(v.statusCard).toBeNull();
   });
@@ -296,6 +316,16 @@ describe('createZoneScopeViewModel – single zone', () => {
     expect(v.statusCard).toBeNull();
   });
 
+  it('owns the probe banners once the zones carry their runtime facts', () => {
+    // The safety chip's probe_unresponsive banner would otherwise say it twice.
+    expect(vm(device([zone({ name: '' })])).ownsProbeBanners).toBe(true);
+  });
+
+  it('leaves probe banners to the safety chip on a backend without zone runtime facts', () => {
+    expect(vm(device([{ id: 'z1', name: '' }])).ownsProbeBanners).toBe(false);
+    expect(vm(undefined).ownsProbeBanners).toBe(false);
+  });
+
   it('shows nothing for a device without zones', () => {
     expect(vm(device([])).visible).toBe(false);
     expect(vm(undefined).banners).toEqual([]);
@@ -312,6 +342,7 @@ describe('createZoneScopeViewModel – two or more zones', () => {
       ['z2', 'Zone 2', '▲'],
     ]);
     expect(v.options[1].color).not.toBe(v.options[2].color);
+    expect(v.options[1].color).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
   it('names an unnamed zone by its position', () => {
@@ -324,6 +355,7 @@ describe('createZoneScopeViewModel – two or more zones', () => {
     expect(v.selected).toBeNull();
     expect(v.banners.map((b) => b.zoneName)).toEqual(['Zone 1', 'Zone 2']);
     expect(v.statusCard).toBeNull();
+    expect(v.hidesGrowspaceDiagnostics).toBe(false);
   });
 
   it("carries only the chosen zone's banner and its status card in a zone's scope", () => {
@@ -331,6 +363,9 @@ describe('createZoneScopeViewModel – two or more zones', () => {
     expect(v.selected).toBe('z2');
     expect(v.banners.map((b) => b.zoneId)).toEqual(['z2']);
     expect(v.statusCard?.zoneId).toBe('z2');
+    // The growspace diagnostics are the default zone's mirrors: another zone's.
+    expect(v.hidesGrowspaceDiagnostics).toBe(true);
+    expect(v.ownsProbeBanners).toBe(true);
   });
 
   it('falls back to Whole tent when the chosen zone has gone', () => {
@@ -401,6 +436,7 @@ describe('createZoneScopeViewModel – the zone status card', () => {
     expect(c.recipe).toEqual({
       name: 'Coco flower',
       revision: 3,
+      updated: false,
       updatedTo: null,
       handTuned: false,
     });
@@ -411,7 +447,12 @@ describe('createZoneScopeViewModel – the zone status card', () => {
       { applied_recipe: applied(3), recipe_updated: true, applied_recipe_drifted: true },
       { irrigationRecipes: [recipe] }
     );
-    expect(c.recipe).toMatchObject({ updatedTo: 4, handTuned: true });
+    expect(c.recipe).toMatchObject({ updated: true, updatedTo: 4, handTuned: true });
+  });
+
+  it('still says the recipe was updated when the library no longer holds it', () => {
+    const c = card({ applied_recipe: applied(3), recipe_updated: true });
+    expect(c.recipe).toMatchObject({ name: 'r1', updatedTo: null, updated: true });
   });
 
   it('shows no recipe line when none was applied', () => {

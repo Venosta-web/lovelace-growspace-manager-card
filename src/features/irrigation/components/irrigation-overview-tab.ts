@@ -164,9 +164,7 @@ export class IrrigationOverviewTab extends LitElement {
       .vm=${this.zoneScope}
       .pendingReplay=${this.pendingReplay}
     ></irrigation-zone-panel>`;
-    // A zone's scope reads that zone alone. The diagnostics below are the
-    // growspace's default-zone mirrors, which would describe another zone.
-    if (this.zoneScope?.statusCard) {
+    if (this.zoneScope?.hidesGrowspaceDiagnostics) {
       return html`${this._renderSafetyBanners()}${zones}`;
     }
     if (!vm || vm.unavailable) {
@@ -187,8 +185,10 @@ export class IrrigationOverviewTab extends LitElement {
   private _renderSafetyBanners() {
     const view = this.safetyView;
     if (!view || (view.state !== 'inhibited' && view.state !== 'fault')) return nothing;
+    // The zone banners speak for a control-probe hold once the zones carry it.
+    const zoneOwned = this.zoneScope?.ownsProbeBanners ? 'probe_unresponsive' : null;
     return view.reasons
-      .filter((reason) => reason.guidance)
+      .filter((reason) => reason.guidance && reason.kind !== zoneOwned)
       .map(
         (reason) => html`
           <div

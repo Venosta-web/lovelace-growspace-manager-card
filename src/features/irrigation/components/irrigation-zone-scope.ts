@@ -322,8 +322,12 @@ export class IrrigationZonePanel extends LitElement {
       ${recipe
         ? html`<div class="recipe">
             <span>Recipe: ${recipe.name} · rev ${recipe.revision}</span>
-            ${recipe.updatedTo !== null
-              ? html`<span class="tag">Recipe updated to rev ${recipe.updatedTo}</span>`
+            ${recipe.updated
+              ? html`<span class="tag"
+                  >${recipe.updatedTo !== null
+                    ? `Recipe updated to rev ${recipe.updatedTo}`
+                    : 'Recipe updated'}</span
+                >`
               : nothing}
             ${recipe.handTuned ? html`<span class="tag">Hand-tuned</span>` : nothing}
           </div>`

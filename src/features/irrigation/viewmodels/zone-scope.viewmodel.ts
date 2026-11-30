@@ -18,6 +18,7 @@
  */
 
 import { computed, type ReadableAtom } from 'nanostores';
+import { token } from '../../../styles/variables';
 import type {
   GrowspaceDevice,
   SerializedIrrigationSupply,
@@ -89,7 +90,9 @@ export interface ZoneStatusCard {
   recipe: {
     name: string;
     revision: number;
-    /** The library's newer revision when the recipe was edited since (ADR-0065). */
+    /** The recipe was edited in the library since it was stamped (ADR-0065). */
+    updated: boolean;
+    /** That newer revision, when the library still holds the recipe. */
     updatedTo: number | null;
     /** The zone's settings were hand-tuned away from the stamped recipe. */
     handTuned: boolean;
@@ -106,6 +109,18 @@ export interface ZoneScopeViewModel {
   banners: ZoneBanner[];
   /** The chosen zone's status card; null on Whole tent. */
   statusCard: ZoneStatusCard | null;
+  /**
+   * The growspace's own diagnostics on Overview are its default zone's mirrors,
+   * so a zone's scope hides them: they would describe another zone.
+   */
+  hidesGrowspaceDiagnostics: boolean;
+  /**
+   * The zones carry their runtime facts, so their banners speak for every
+   * control-probe hold. Overview then drops the safety chip's
+   * `probe_unresponsive` banner, which would say the same thing twice and, in a
+   * zone's scope, would show another zone's hold.
+   */
+  ownsProbeBanners: boolean;
 }
 
 const HEADLINES: Record<ZoneHeadlineKind, Omit<ZoneHeadline, 'kind'>> = {
@@ -126,8 +141,22 @@ const CAUSE_TITLES: Record<string, string> = {
   implausible: 'Probe reading implausible',
 };
 
-/** Ordinal, not semantic (ADR 0035): zones take the series accents in order. */
-const ZONE_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
+/**
+ * Ordinal, not semantic (ADR 0035 §5): zones take the series accents in order.
+ * The palette has four; the envelope allows six zones (ADR-0060), so zones 5
+ * and 6 repeat the first two and are told apart by name.
+ */
+const ZONE_COLORS = [
+  token['--series-1'],
+  token['--series-2'],
+  token['--series-3'],
+  token['--series-4'],
+];
+
+/** A replay shot is this share of its Reference Day shot (ADR-0062). */
+const REPLAY_DOSE = '80%';
+/** Flat shots after which a probe counts as unresponsive (ADR-0059). */
+const UNRESPONSIVE_SHOTS = 3;
 
 /** Derive one zone's [[Zone Headline]] from its own facts and the supply's. */
 export function deriveZoneHeadline(
@@ -166,14 +195,85 @@ function controlLabel(zone: SerializedIrrigationZone, text: ZoneText): string {
   return probe ? text.label(probe.entity_id, probe.name) : 'the control probe';
 }
 
-/** What a zone has been doing since its probe stopped being trustworthy. */
-function degradedLead(zone: SerializedIrrigationZone, cause: string, text: ZoneText): string {
-  if (cause === UNRESPONSIVE) {
-    return `VWC on ${controlLabel(zone, text)} stayed flat through 3 shots.`;
-  }
-  const since = zone.degraded_control?.since;
-  return since ? `No trustworthy probe since ${text.time(since)}.` : 'No trustworthy probe.';
+type BannerBody = Pick<ZoneBanner, 'tone' | 'title' | 'sentence' | 'replay'>;
+
+/** Why the zone's control probe cannot be trusted, holding or replaying alike. */
+const degradedCause = (zone: SerializedIrrigationZone): string =>
+  zone.degraded_control?.cause ?? zone.fallback?.cause ?? '';
+
+const causeTitle = (zone: SerializedIrrigationZone): string =>
+  CAUSE_TITLES[degradedCause(zone)] ?? 'Probe cannot be trusted';
+
+/** The readings cannot tell a dry pot from a dead probe, so name both (ADR-0062 item 8). */
+function checkProbeAndEmitter(zone: SerializedIrrigationZone, text: ZoneText): string {
+  const valve = zone.valves?.[0];
+  const emitter = valve ? `the emitter on ${text.label(valve)}` : 'the emitter';
+  return `check ${controlLabel(zone, text)} is in the pot and ${emitter} is dripping`;
 }
+
+const since = (iso: string | undefined, text: ZoneText): string =>
+  iso ? ` since ${text.time(iso)}` : '';
+
+/** One sentence per troubled headline; the untroubled kinds have no banner. */
+const BANNERS: Partial<
+  Record<ZoneHeadlineKind, (zone: SerializedIrrigationZone, text: ZoneText) => BannerBody>
+> = {
+  replaying: (zone, text) => {
+    const fallback = zone.fallback!;
+    const left = fallback.shots_left.length;
+    const check =
+      degradedCause(zone) === UNRESPONSIVE ? `; ${checkProbeAndEmitter(zone, text)}` : '';
+    return {
+      tone: 'warning',
+      title: causeTitle(zone),
+      sentence:
+        `Replaying ${text.day(fallback.reference_day)}’s shots at ${REPLAY_DOSE}` +
+        `${since(zone.degraded_control?.since, text)} — ${left === 0 ? 'none' : left} ` +
+        `left before P2 stop${check}.`,
+      replay: null,
+    };
+  },
+  holding: (zone, text) => {
+    const reference = zone.reference_day ?? null;
+    const offerReplay = zone.degraded_fallback !== 'replay' && reference !== null;
+    const lead =
+      degradedCause(zone) === UNRESPONSIVE
+        ? `VWC on ${controlLabel(zone, text)} stayed flat through ${UNRESPONSIVE_SHOTS} shots ` +
+          `— holding; ${checkProbeAndEmitter(zone, text)}`
+        : `No trustworthy probe${since(zone.degraded_control?.since, text)} — holding, ` +
+          'with no VWC shots until it recovers';
+    const replayNote =
+      reference === null
+        ? '; no clean day to replay yet'
+        : offerReplay
+          ? ''
+          : `; replay will repeat ${text.day(reference)} at ${REPLAY_DOSE}`;
+    return {
+      tone: 'error',
+      title: causeTitle(zone),
+      sentence: `${lead}${replayNote}.`,
+      replay: offerReplay
+        ? {
+            zoneId: zone.id,
+            label: `Turn on replay to repeat ${text.day(reference)} at ${REPLAY_DOSE}`,
+          }
+        : null,
+    };
+  },
+  substituting: (zone, text) => {
+    const witness = zone.witness_substitution!;
+    const offset = `${witness.offset >= 0 ? '+' : ''}${witness.offset.toFixed(1)} pts`;
+    return {
+      tone: 'warning',
+      title: HEADLINES.substituting.label,
+      sentence:
+        `${controlLabel(zone, text)} cannot be trusted, so the zone has steered on witness ` +
+        `${probeLabel(zone, witness.entity_id, text)} (offset ${offset})` +
+        `${since(witness.since, text)} — learning paused.`,
+      replay: null,
+    };
+  },
+};
 
 /** The one sentence a troubled zone reads as, or null for an untroubled zone. */
 export function deriveZoneBanner(
@@ -182,65 +282,8 @@ export function deriveZoneBanner(
   text: ZoneText,
   zoneName = zone.name
 ): ZoneBanner | null {
-  const headline = deriveZoneHeadline(zone, supply);
-  const base = { zoneId: zone.id, zoneName, replay: null };
-  const cause = zone.degraded_control?.cause ?? zone.fallback?.cause ?? '';
-
-  if (headline.kind === 'replaying' && zone.fallback) {
-    const left = zone.fallback.shots_left.length;
-    return {
-      ...base,
-      tone: 'warning',
-      title: HEADLINES.replaying.label,
-      sentence:
-        `${degradedLead(zone, cause, text)} Replaying ${text.day(zone.fallback.reference_day)}’s ` +
-        `shots at 80% — ${left === 0 ? 'none' : left} left before P2 stop.`,
-    };
-  }
-
-  if (headline.kind === 'holding') {
-    const reference = zone.reference_day ?? null;
-    const offerReplay = zone.degraded_fallback !== 'replay' && reference !== null;
-    let sentence: string;
-    if (cause === UNRESPONSIVE) {
-      // The readings cannot tell a dry pot from a dead probe, so name both.
-      const valve = zone.valves?.[0];
-      const emitter = valve ? `the emitter on ${text.label(valve)}` : 'the emitter';
-      const probe = controlLabel(zone, text);
-      sentence =
-        `${degradedLead(zone, cause, text)} Holding — check ${probe} is in the pot ` +
-        `and ${emitter} is dripping.`;
-    } else {
-      sentence = `${degradedLead(zone, cause, text)} Holding — no VWC shots until it recovers.`;
-    }
-    if (reference === null) sentence += ' No clean day to replay yet.';
-    else if (!offerReplay) sentence += ` Replay will repeat ${text.day(reference)} at 80%.`;
-    return {
-      ...base,
-      tone: 'error',
-      title: CAUSE_TITLES[cause] ?? 'Probe cannot be trusted',
-      sentence,
-      replay: offerReplay
-        ? { zoneId: zone.id, label: `Turn on replay to repeat ${text.day(reference)} at 80%` }
-        : null,
-    };
-  }
-
-  if (headline.kind === 'substituting' && zone.witness_substitution) {
-    const witness = zone.witness_substitution;
-    const offset = `${witness.offset >= 0 ? '+' : ''}${witness.offset.toFixed(1)} pts`;
-    return {
-      ...base,
-      tone: 'warning',
-      title: HEADLINES.substituting.label,
-      sentence:
-        `${controlLabel(zone, text)} cannot be trusted. Steering on witness ` +
-        `${probeLabel(zone, witness.entity_id, text)} (offset ${offset}) since ` +
-        `${text.time(witness.since)} — learning paused.`,
-    };
-  }
-
-  return null;
+  const body = BANNERS[headlineKind(zone, supply)]?.(zone, text);
+  return body ? { zoneId: zone.id, zoneName, ...body } : null;
 }
 
 const percent = (value: number | null | undefined): string =>
@@ -279,6 +322,7 @@ function deriveStatusCard(
       ? {
           name: library?.name ?? applied.id,
           revision: applied.revision,
+          updated: zone.recipe_updated === true,
           updatedTo: zone.recipe_updated ? (library?.revision ?? null) : null,
           handTuned: zone.applied_recipe_drifted === true,
         }
@@ -294,9 +338,9 @@ function deriveStatusCard(
 export function createZoneScopeViewModel(
   $device: ReadableAtom<GrowspaceDevice | undefined>,
   $scope: ReadableAtom<string | null>,
-  $text: ReadableAtom<ZoneText>
+  text: ZoneText
 ): ReadableAtom<ZoneScopeViewModel> {
-  return computed([$device, $scope, $text], (device, scope, text) => {
+  return computed([$device, $scope], (device, scope) => {
     const zones = [...(device?.irrigationZones ?? [])]
       .map((zone, index) => ({ zone, position: zone.order ?? index }))
       .sort((a, b) => a.position - b.position)
@@ -306,19 +350,23 @@ export function createZoneScopeViewModel(
         color: ZONE_COLORS[index % ZONE_COLORS.length],
       }));
     const supply = device?.irrigationSupply;
+    const ownsProbeBanners = zones.some(({ zone }) => zone.degraded_control !== undefined);
 
     if (!device || zones.length < 2) {
       // Single zone: probe_unresponsive is the one new thing it can meet.
       const only = zones[0]?.zone;
-      const cause = only?.degraded_control?.cause ?? only?.fallback?.cause;
       const banner =
-        only && cause === UNRESPONSIVE ? deriveZoneBanner(only, supply, text, only.name) : null;
+        only && degradedCause(only) === UNRESPONSIVE
+          ? deriveZoneBanner(only, supply, text, only.name)
+          : null;
       return {
         visible: false,
         selected: null,
         options: [],
         banners: banner ? [banner] : [],
         statusCard: null,
+        hidesGrowspaceDiagnostics: false,
+        ownsProbeBanners,
       };
     }
 
@@ -349,6 +397,8 @@ export function createZoneScopeViewModel(
       statusCard: chosen
         ? deriveStatusCard(device, chosen.zone, chosen.name, chosen.color, text)
         : null,
+      hidesGrowspaceDiagnostics: chosen !== null,
+      ownsProbeBanners,
     };
   });
 }

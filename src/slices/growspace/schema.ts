@@ -7,6 +7,7 @@ import {
   IrrigationProgramSchema,
   IrrigationRecipeSchema,
   SteeringModeSchema,
+  DegradedFallbackSchema,
   ZoneCellSchema,
   ZoneProbeSchema,
 } from '../irrigation/schema';
@@ -318,19 +319,24 @@ const IrrigationZoneSchema = z.object({
   id: z.string(),
   name: z.string(),
   order: z.number().optional(),
+  // Unread: membership is the Zones editor's (ADR-0066 item 7), not the scope's.
   cells: z.array(ZoneCellSchema).optional(),
   valves: z.array(z.string()).optional(),
   probes: z.array(ZoneProbeSchema).optional(),
-  degraded_fallback: z.enum(['hold', 'replay']).optional(),
+  degraded_fallback: DegradedFallbackSchema.optional(),
+  // Unread.
   plant_count: z.number().optional(),
+  // Unread: the zone's effective config; the tabs still edit the growspace's.
   irrigation_config: IrrigationConfigSchema.optional(),
   irrigation_strategy: IrrigationStrategySchema.optional(),
   program: GrowspaceProgramStateSchema.nullable().optional(),
   applied_recipe: AppliedRecipeSchema.nullable().optional(),
+  // Unread.
   recipe_applied_at: nullableString,
   recipe_updated: z.boolean().optional(),
   applied_recipe_drifted: z.boolean().nullable().optional(),
   active_steering_phase: nullableString,
+  // Unread.
   phase_changed_at: nullableString,
   vwc: z.number().nullable().optional(),
   control_measurement: z
@@ -363,9 +369,13 @@ const IrrigationZoneSchema = z.object({
     .optional(),
   // The [[Reference Day]] a replay would repeat, reported even while holding.
   reference_day: nullableString,
+  // Unread: the same shots as `fallback.shots_left`, kept for the timeline.
   replay_shots_left: z.array(ReplayShotSchema).optional(),
   state: z.string().optional(),
+  // Unread on purpose: these are the growspace's holds as this zone meets them,
+  // which the Zone Headline must never stamp on a zone (ADR-0066 item 6).
   reasons: z.array(SafetyReasonSchema).optional(),
+  // Unread below: per-zone telemetry for the timeline and the zone's own tabs.
   last_cycle_timestamp: nullableString,
   next_scheduled_cycle: nullableString,
   projected_shot_window: z.object({ start: z.string(), end: z.string() }).nullable().optional(),

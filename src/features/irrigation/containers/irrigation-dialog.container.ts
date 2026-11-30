@@ -70,7 +70,6 @@ import {
   irrigationPrograms$,
   turnOnZoneReplay,
 } from '../../../slices/irrigation';
-import { WSError } from '../../../services/errors';
 import { resetWaterTracking } from '../../../slices/growspace';
 import { createEnvironmentChangeAdapter } from '../../../slices/growspace/environment-change.adapter';
 import { applyTankConfigChange } from '../../config/environment-change';
@@ -193,6 +192,12 @@ import '../components/irrigation-substrate-ec-tab';
 import '../components/irrigation-steering-tab';
 import '../components/irrigation-recipes-tab';
 import '../components/irrigation-program-tab';
+
+/** A replay request carries the layout revision its edit is guarded by. */
+interface ZoneReplayParams {
+  zoneId: string;
+  layoutRevision: number;
+}
 
 type TabId =
   | 'overview'
@@ -340,11 +345,9 @@ export class IrrigationDialog extends LitElement {
   private _zoneScopeVm: ReadableAtom<ZoneScopeViewModel> = createZoneScopeViewModel(
     this._deviceAtom,
     this._zoneScopeAtom,
-    atom(createZoneText(() => this.hass))
+    createZoneText(() => this.hass)
   );
   private _zoneScopeVmController = new StoreController(this, this._zoneScopeVm);
-  /** The zone whose "turn on replay" request is in flight. */
-  @state() private _pendingReplay: string | null = null;
   /** Tanks tab ViewModel — the first *draft* tab adapter ($sm-first, no $caps). */
   private _tanksVm: ReadableAtom<TanksTabViewModel> = createTanksTabViewModel(
     this._smAtom,
@@ -487,6 +490,7 @@ export class IrrigationDialog extends LitElement {
     'assign-program': (params) => this._effectAssignProgram(params as AssignProgramParams),
     'set-program-auto-advance': (params) =>
       this._effectSetProgramAutoAdvance(params as { enabled: boolean }),
+    'turn-on-zone-replay': (params) => this._effectTurnOnZoneReplay(params as ZoneReplayParams),
   };
 
   static styles = [
@@ -1329,30 +1333,37 @@ export class IrrigationDialog extends LitElement {
   };
 
   /**
-   * Turn on a holding zone's Replay Fallback from its banner. The edit is
-   * guarded by the layout revision this dialog last saw; a conflict is reported
-   * and nothing is merged — the refreshed payload carries the zones as they are.
+   * Turn on a holding zone's Replay Fallback from its banner (ADR-0015: the
+   * MutationRunController runs it). The edit is guarded by the layout revision
+   * this dialog last saw; a conflict is reported and nothing is merged — the
+   * refreshed payload carries the zones as they are.
    */
-  private _onZoneReplayRequest = async (e: CustomEvent<{ zoneId: string }>) => {
-    const device = this.device;
-    if (!device || this._pendingReplay) return;
-    if (device.layoutRevision === undefined) {
+  private _onZoneReplayRequest = (e: CustomEvent<{ zoneId: string }>) => {
+    const layoutRevision = this.device?.layoutRevision;
+    if (!this.device || this._sm.status.kind === 'applying') return;
+    if (layoutRevision === undefined) {
       this._showErrorToast('Could not turn on replay: this growspace has no layout revision yet.');
       return;
     }
-    this._pendingReplay = e.detail.zoneId;
-    try {
-      await turnOnZoneReplay(device.deviceId, e.detail.zoneId, device.layoutRevision);
-    } catch (err) {
-      this._showErrorToast(
-        err instanceof WSError && err.code === 'conflict'
-          ? 'The zones changed since this dialog loaded. Reload and try again.'
-          : `Could not turn on replay: ${err instanceof Error ? err.message : String(err)}`
-      );
-    } finally {
-      this._pendingReplay = null;
-    }
+    this.dispatch({
+      type: 'SaveRequested',
+      action: 'turn-on-zone-replay',
+      params: { zoneId: e.detail.zoneId, layoutRevision } satisfies ZoneReplayParams,
+    });
   };
+
+  private async _effectTurnOnZoneReplay(params: ZoneReplayParams) {
+    if (!this.device?.deviceId) return;
+    await turnOnZoneReplay(this.device.deviceId, params.zoneId, params.layoutRevision);
+  }
+
+  /** The zone whose replay request is in flight, so its link cannot fire twice. */
+  private get _pendingReplay(): string | null {
+    const status = this._sm.status;
+    return status.kind === 'applying' && status.action === 'turn-on-zone-replay'
+      ? (status.params as ZoneReplayParams).zoneId
+      : null;
+  }
 
   private _showErrorToast(message: string) {
     this._sm = transition(this._sm, { type: 'SET_TOAST', message });

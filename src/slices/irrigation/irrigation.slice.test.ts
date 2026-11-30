@@ -77,6 +77,7 @@ import {
   ApplyIrrigationRecipePayloadSchema,
   SaveIrrigationProgramPayloadSchema,
   AssignIrrigationProgramPayloadSchema,
+  UpdateIrrigationZonePayloadSchema,
 } from './schema';
 
 vi.mock('../../services/hass-call', () => ({
@@ -1675,6 +1676,7 @@ describe('turnOnZoneReplay', () => {
       zone_id: 'z1',
       degraded_fallback: 'replay',
     });
+    expect(UpdateIrrigationZonePayloadSchema.parse(params)).toEqual(params);
     // The authoritative reply declares every field the backend returns.
     expect((schema as z.ZodType).parse(ZONE_REPLY)).toEqual(ZONE_REPLY);
   });

@@ -8,6 +8,7 @@ import type { HomeAssistant } from 'custom-card-helpers';
 import { deriveSafetyView } from '../../src/slices/safety';
 import type { IrrigationOverviewTab } from '../../src/features/irrigation/components/irrigation-overview-tab';
 import '../../src/features/irrigation/components/irrigation-overview-tab';
+import type { ZoneScopeViewModel } from '../../src/features/irrigation/viewmodels/zone-scope.viewmodel';
 
 function controllerHass(state: string, code: string, zone_name?: string): HomeAssistant {
   return {
@@ -131,5 +132,47 @@ describe('Overview safety banners', () => {
       html`<irrigation-overview-tab></irrigation-overview-tab>`
     );
     expect(el.shadowRoot!.querySelector('.safety-banner')).toBeNull();
+  });
+});
+
+describe('Overview safety banners beside the zone banners', () => {
+  const zoneScope = (ownsProbeBanners: boolean): ZoneScopeViewModel => ({
+    visible: false,
+    selected: null,
+    options: [],
+    banners: [],
+    statusCard: null,
+    hidesGrowspaceDiagnostics: false,
+    ownsProbeBanners,
+  });
+
+  it('leaves probe_unresponsive to the zone banner once the zones carry it', async () => {
+    const el = await fixture<IrrigationOverviewTab>(
+      html`<irrigation-overview-tab
+        .safetyView=${safety('inhibited', 'probe_unresponsive')}
+        .zoneScope=${zoneScope(true)}
+      ></irrigation-overview-tab>`
+    );
+    expect(el.shadowRoot!.querySelector('.safety-banner')).toBeNull();
+  });
+
+  it('keeps it on a backend whose zones do not carry their runtime facts', async () => {
+    const el = await fixture<IrrigationOverviewTab>(
+      html`<irrigation-overview-tab
+        .safetyView=${safety('inhibited', 'probe_unresponsive')}
+        .zoneScope=${zoneScope(false)}
+      ></irrigation-overview-tab>`
+    );
+    expect(el.shadowRoot!.querySelector('.safety-banner')).not.toBeNull();
+  });
+
+  it('keeps a growspace-wide fault banner whatever the zones say', async () => {
+    const el = await fixture<IrrigationOverviewTab>(
+      html`<irrigation-overview-tab
+        .safetyView=${safety('fault', 'zone_migration_invalid')}
+        .zoneScope=${zoneScope(true)}
+      ></irrigation-overview-tab>`
+    );
+    expect(el.shadowRoot!.querySelector('.safety-banner')).not.toBeNull();
   });
 });

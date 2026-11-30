@@ -1,11 +1,14 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import './irrigation-zone-scope';
-import type { IrrigationZoneScope, IrrigationZonePanel } from './irrigation-zone-scope';
+import '../../src/features/irrigation/components/irrigation-zone-scope';
+import type {
+  IrrigationZoneScope,
+  IrrigationZonePanel,
+} from '../../src/features/irrigation/components/irrigation-zone-scope';
 import type {
   ZoneBanner,
   ZoneScopeViewModel,
   ZoneStatusCard,
-} from '../viewmodels/zone-scope.viewmodel';
+} from '../../src/features/irrigation/viewmodels/zone-scope.viewmodel';
 
 const OPTIONS: ZoneScopeViewModel['options'] = [
   { id: null, label: 'Whole tent', color: null, glyph: null, tone: null, status: null },
@@ -34,6 +37,8 @@ function scopeVm(over: Partial<ZoneScopeViewModel> = {}): ZoneScopeViewModel {
     options: OPTIONS,
     banners: [],
     statusCard: null,
+    hidesGrowspaceDiagnostics: false,
+    ownsProbeBanners: true,
     ...over,
   };
 }
@@ -123,7 +128,7 @@ const CARD: ZoneStatusCard = {
   vwcSource: 'TEROS A',
   target: '45%',
   calibration: 'Not reported',
-  recipe: { name: 'Coco flower', revision: 3, updatedTo: 4, handTuned: true },
+  recipe: { name: 'Coco flower', revision: 3, updated: true, updatedTo: 4, handTuned: true },
 };
 
 describe('<irrigation-zone-panel>', () => {
@@ -190,6 +195,20 @@ describe('<irrigation-zone-panel>', () => {
     expect(text).toContain('Coco flower · rev 3');
     expect(text).toContain('Recipe updated to rev 4');
     expect(text).toContain('Hand-tuned');
+  });
+
+  it('says the recipe was updated even when the newer revision is unknown', async () => {
+    const el = await mount<IrrigationZonePanel>(
+      'irrigation-zone-panel',
+      scopeVm({
+        selected: 'z2',
+        statusCard: { ...CARD, recipe: { ...CARD.recipe!, updatedTo: null } },
+      })
+    );
+    const tags = [...el.shadowRoot!.querySelectorAll('.zone-card .tag')].map((t) =>
+      t.textContent!.trim()
+    );
+    expect(tags).toEqual(['Recipe updated', 'Hand-tuned']);
   });
 
   it('renders nothing when there is neither a banner nor a card', async () => {
