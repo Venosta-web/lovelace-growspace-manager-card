@@ -885,6 +885,23 @@ The Irrigation Dialog's `program` tab — one growspace's whole relationship wit
 **Program Library Editor**
 The standalone surface for the [[Irrigation Program]] library — browse every plan, build one, edit its slots, delete it. Reached from the header menu beside [[Recipe Library Editor]], and takes **no growspace** for the same reason: a plan exists whether or not any tent follows it. The detail is a **grid** with a column per stage and a row per week, and that is the design rather than a layout: a position the plan says nothing about is rendered as an empty cell, because a grower has to be able to see that week 4 is empty — that emptiness is the [[Program Hold]] that makes the tent hold. Saving replaces the plan's whole slot list, so the draft carries what the grid is showing and a cell the grower emptied is gone precisely because it is not sent. `program-library-dialog.container.ts` owns the `ProgramLibrarySM`; `program-library.viewmodel.ts` builds the grid; `irrigation-program-library.ts` renders it.
 
+**Irrigation Zone**
+A set of grid cells watered together through their own valves, steered on one elected Control Probe (growspace_manager ADR-0057, ADR-0059). Every growspace starts with one. Zones are a **scope over the irrigation dialog, not a new place** (growspace_manager ADR-0066): with two or more, the content header carries **Whole tent · Zone 1 · …** where the growspace pill was, and Overview reads the chosen scope. They never appear on the main card's plant grid. A single-zone grower sees nothing new except the `probe_unresponsive` banner. `zone-scope.viewmodel.ts` derives the scope; `irrigation-zone-scope.ts` renders it.
+_Avoid_: area, subarea (a Subarea is an environment region, not a watering unit)
+
+**Zone Headline**
+The one status a zone shows — its scope glyph, its status text and its banner — derived from the zone's own facts and stored nowhere, with one precedence: holding or replaying, then substituting, then watering, then queued, then steering. Holds that stop the whole growspace (the cap, a Fault, the emergency stop, an operator hold) are **never** read off a zone; they show once, on the safety chip. Stamping them on every zone hid the one that was also replaying on a failed probe.
+_Avoid_: zone state (the backend's `state` carries the growspace's holds)
+
+**Degraded Control**
+A zone whose Control Probe cannot be trusted — stale, unavailable, implausible or `probe_unresponsive` — and which therefore holds its VWC shots, or replays a [[Reference Day]] when set to (growspace_manager ADR-0062). Carried as `degraded_control { cause, since }` on the zone. A healthy witness standing in with a learned offset is *substituting*, not degraded.
+
+**Replay Fallback**
+A degraded zone set to `degraded_fallback: replay` repeating its [[Reference Day]]'s shots at 80%, never into P0 or P3, until its probe recovers. The holding banner's link turns it on through `update_irrigation_zone` behind the layout revision guard.
+
+**Reference Day**
+The most recent clean, compatible past day whose confirmed steering shots a [[Replay Fallback]] would repeat. Reported on the zone even while it holds, so the banner can name it.
+
 **Irrigation Dialog SM**
 A single root state machine that owns the Irrigation Dialog's interaction state. Tab (`overview | steering | substrate_ec | schedules | config | ...`) is the top-level state; each tab has substates for editing rows and pending confirmations (e.g. Phase Window changes). Tab switches are guarded by per-tab "dirty" predicates. The dialog component renders the SM; data writes go through the Irrigation slice's mutators. Replaces the 35 sibling `@state()` flags in `irrigation-dialog.ts`. The same tab-keyed shape applies to the Config and Strain Library dialogs; both satisfy [[DialogStateMachine]]. The [[Strain Editor SM]] follows a different (tab-free) shape and does not satisfy `DialogStateMachine`. Strain Library and Strain Editor SMs land together because the library hosts the editor and their dirty predicates are coupled.
 

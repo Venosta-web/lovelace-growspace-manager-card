@@ -27,11 +27,16 @@ import {
 import '../../shared/ui/gs-help-tooltip';
 import type { SafetyView } from '../../../slices/safety';
 import { statusTokens } from '../../../styles/status.styles';
+import type { ZoneScopeViewModel } from '../viewmodels/zone-scope.viewmodel';
+import './irrigation-zone-scope';
 
 @customElement('irrigation-overview-tab')
 export class IrrigationOverviewTab extends LitElement {
   @property({ attribute: false }) vm!: OverviewTabViewModel;
   @property({ attribute: false }) safetyView: SafetyView | null = null;
+  /** The Irrigation Zone scope Overview reads (growspace_manager ADR-0066). */
+  @property({ attribute: false }) zoneScope: ZoneScopeViewModel | null = null;
+  @property({ attribute: false }) pendingReplay: string | null = null;
 
   static styles = [
     dialogStyles,
@@ -155,12 +160,19 @@ export class IrrigationOverviewTab extends LitElement {
 
   render(): TemplateResult {
     const vm = this.vm;
+    const zones = html`<irrigation-zone-panel
+      .vm=${this.zoneScope}
+      .pendingReplay=${this.pendingReplay}
+    ></irrigation-zone-panel>`;
+    if (this.zoneScope?.hidesGrowspaceDiagnostics) {
+      return html`${this._renderSafetyBanners()}${zones}`;
+    }
     if (!vm || vm.unavailable) {
-      return html`${this._renderSafetyBanners()}${this._renderUnavailable()}`;
+      return html`${this._renderSafetyBanners()}${zones}${this._renderUnavailable()}`;
     }
 
     return html`
-      ${this._renderSafetyBanners()} ${this._renderScoreHeader(vm)}
+      ${this._renderSafetyBanners()}${zones} ${this._renderScoreHeader(vm)}
       <div class="cs-metric-grid">
         ${this._renderOvernightDrybackCard(vm.overnightDryback)}
         ${this._renderInCycleDrybackCard(vm.inCycleDryback)} ${this._renderEcTrendCard(vm.ecTrend)}
@@ -173,8 +185,10 @@ export class IrrigationOverviewTab extends LitElement {
   private _renderSafetyBanners() {
     const view = this.safetyView;
     if (!view || (view.state !== 'inhibited' && view.state !== 'fault')) return nothing;
+    // The zone banners speak for a control-probe hold once the zones carry it.
+    const zoneOwned = this.zoneScope?.ownsProbeBanners ? 'probe_unresponsive' : null;
     return view.reasons
-      .filter((reason) => reason.guidance)
+      .filter((reason) => reason.guidance && reason.kind !== zoneOwned)
       .map(
         (reason) => html`
           <div

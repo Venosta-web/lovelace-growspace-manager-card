@@ -22,7 +22,7 @@ export type ControllerState = z.infer<typeof ControllerStateSchema>;
  * string rather than an enum so a reason a newer backend adds still parses and
  * renders under its own detail.
  */
-const SafetyReasonSchema = z.object({
+export const SafetyReasonSchema = z.object({
   code: z.string().min(1),
   detail: z.string(),
   since: z.string(),

@@ -22,6 +22,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { IrrigationConfig, IrrigationStrategy, IrrigationTank } from '../../services/types';
 import { createGrowspaceDevice } from '../../services/types';
+import type { z } from 'zod';
 import * as hassCall from '../../services/hass-call';
 import { devices$, setDevices } from '../grid';
 import {
@@ -58,6 +59,7 @@ import {
   removeIrrigationProgram,
   assignIrrigationProgram,
   setProgramAutoAdvance,
+  turnOnZoneReplay,
 } from './index';
 import { CropSteeringHistorySchema } from '../../schemas/api-schema';
 import {
@@ -75,6 +77,7 @@ import {
   ApplyIrrigationRecipePayloadSchema,
   SaveIrrigationProgramPayloadSchema,
   AssignIrrigationProgramPayloadSchema,
+  UpdateIrrigationZonePayloadSchema,
 } from './schema';
 
 vi.mock('../../services/hass-call', () => ({
@@ -1633,5 +1636,53 @@ describe('Irrigation Program payload schemas', () => {
     expect(
       AssignIrrigationProgramPayloadSchema.parse({ growspace_id: 'gs1', program_id: null })
     ).toEqual({ growspace_id: 'gs1', program_id: null });
+  });
+});
+
+describe('turnOnZoneReplay', () => {
+  const ZONE_REPLY = {
+    growspace_id: 'gs1',
+    layout_revision: 8,
+    zones: [
+      {
+        id: 'z1',
+        name: 'Left',
+        order: 0,
+        cells: [[1, 1]],
+        valves: ['switch.valve_left'],
+        probes: [
+          {
+            entity_id: 'sensor.teros_a',
+            quantity: 'moisture',
+            role: 'control',
+            cell: [1, 1],
+            name: null,
+          },
+        ],
+        degraded_fallback: 'replay',
+      },
+    ],
+  };
+
+  it("sets one zone's degraded_fallback to replay behind the layout revision guard", async () => {
+    vi.mocked(hassCall.hassCall).mockResolvedValueOnce(ZONE_REPLY);
+    await turnOnZoneReplay('gs1', 'z1', 7);
+    const calls = vi.mocked(hassCall.hassCall).mock.calls;
+    const [command, params, schema] = calls[calls.length - 1];
+    expect(command).toBe('growspace_manager/update_irrigation_zone');
+    expect(params).toEqual({
+      growspace_id: 'gs1',
+      expected_layout_revision: 7,
+      zone_id: 'z1',
+      degraded_fallback: 'replay',
+    });
+    expect(UpdateIrrigationZonePayloadSchema.parse(params)).toEqual(params);
+    // The authoritative reply declares every field the backend returns.
+    expect((schema as z.ZodType).parse(ZONE_REPLY)).toEqual(ZONE_REPLY);
+  });
+
+  it('lets a layout revision conflict reach the caller unmerged', async () => {
+    vi.mocked(hassCall.hassCall).mockRejectedValueOnce(new Error('conflict'));
+    await expect(turnOnZoneReplay('gs1', 'z1', 7)).rejects.toThrow('conflict');
   });
 });
