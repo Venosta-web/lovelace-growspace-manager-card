@@ -1741,6 +1741,18 @@ describe('mutation-run events (ADR-0015)', () => {
     expect(next.toast).toBe('Failed to run irrigation cycle');
   });
 
+  it('actionErrorMessage tells a zone layout conflict apart from a failed replay request', () => {
+    const conflict = Object.assign(new Error('Expected layout revision 7, current 8'), {
+      code: 'conflict',
+    });
+    expect(actionErrorMessage('turn-on-zone-replay', conflict)).toBe(
+      'The zones changed since this dialog loaded. Reload and try again.'
+    );
+    expect(actionErrorMessage('turn-on-zone-replay', new Error('boom'))).toBe(
+      'Failed to turn on replay'
+    );
+  });
+
   it('actionErrorMessage maps known actions and falls back for unknown ones', () => {
     expect(actionErrorMessage('save-settings')).toBe('Failed to save irrigation settings');
     expect(actionErrorMessage('edit-drain-time')).toBe('Failed to save drain time');

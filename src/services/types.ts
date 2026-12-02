@@ -13,6 +13,8 @@ import type {
   SerializedDrybackEvent,
   SerializedIrrigationConfig,
   SerializedIrrigationStrategy,
+  SerializedIrrigationSupply,
+  SerializedIrrigationZone,
   SerializedShotComposition,
   SerializedSubstrateMetrics,
   SetupModules,
@@ -283,6 +285,8 @@ export type {
   SerializedIrrigationConfig,
   SerializedIrrigationStrategy,
   SerializedShotComposition,
+  SerializedIrrigationSupply,
+  SerializedIrrigationZone,
   SerializedSubstrateMetrics,
 };
 
@@ -554,23 +558,13 @@ export interface GrowspaceDevice {
    * payload. Global, not per-growspace: every device carries the same list.
    */
   irrigationRecipes?: IrrigationRecipe[];
-  /** Zone facts retained from the authoritative irrigation payload. */
-  irrigationZones?: {
-    id: string;
-    name: string;
-    applied_recipe?: {
-      id: string;
-      revision: number;
-      values: CropSteeringRecipeValues | ScheduleRecipeValues;
-    } | null;
-    recipe_updated?: boolean;
-    applied_recipe_drifted?: boolean | null;
-    program?: {
-      auto_advance: boolean;
-      recipe: { id: string } | null;
-      progression: { state: string; hold: string | null };
-    } | null;
-  }[];
+  /**
+   * Every [[Irrigation Zone]] as the irrigation payload carries it (ADR-0057),
+   * with the runtime facts the card derives each [[Zone Headline]] from.
+   */
+  irrigationZones?: SerializedIrrigationZone[];
+  /** The shared supply: the zone the pump serves now and the queue, in order. */
+  irrigationSupply?: SerializedIrrigationSupply;
   /**
    * Whether this growspace's irrigation settings still match the recipe it last
    * had applied. `null`/undefined means the question does not apply — no recipe

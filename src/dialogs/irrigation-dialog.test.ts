@@ -45,6 +45,7 @@ vi.mock('../slices/irrigation', async (importOriginal) => ({
   }),
   assignIrrigationProgram: vi.fn().mockResolvedValue(undefined),
   setProgramAutoAdvance: vi.fn().mockResolvedValue(undefined),
+  turnOnZoneReplay: vi.fn().mockResolvedValue(undefined),
 }));
 import {
   applySteeringMode as sliceApplySteeringMode,
@@ -55,7 +56,9 @@ import {
   assignIrrigationProgram as sliceAssignIrrigationProgram,
   setProgramAutoAdvance as sliceSetProgramAutoAdvance,
   irrigationPrograms$,
+  turnOnZoneReplay as sliceTurnOnZoneReplay,
 } from '../slices/irrigation';
+import type { SerializedIrrigationZone } from '../services/types';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -2870,5 +2873,138 @@ describe('IrrigationDialog – Program tab', () => {
     expect(
       normalize(tab.shadowRoot!.querySelector('[data-progression-detail]')?.textContent)
     ).toContain('past its last slot');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Irrigation Zones: a scope over the dialog (growspace_manager ADR-0066)
+// ---------------------------------------------------------------------------
+
+function zoneOf(id: string, name: string, over: Partial<SerializedIrrigationZone> = {}) {
+  return {
+    id,
+    name,
+    order: id === 'left' ? 0 : 1,
+    valves: [`switch.valve_${id}`],
+    probes: [
+      {
+        entity_id: `sensor.teros_${id}`,
+        quantity: 'moisture',
+        role: 'control' as const,
+        name: `TEROS ${name}`,
+      },
+    ],
+    degraded_fallback: 'hold' as const,
+    irrigation_strategy: {
+      enabled: true,
+      lights_on_time: '06:00',
+      p0_duration_minutes: 60,
+      p2_stop_before_lights_off_minutes: 120,
+      target_vwc_percent: 55,
+      maintenance_dryback_percent: 2,
+      shot_duration_seconds: 10,
+      shot_interval_minutes: 15,
+      auto_light_tracking: false,
+      detected_lights_on_time: null,
+    },
+    vwc: 41,
+    active_steering_phase: 'P1',
+    ...over,
+  };
+}
+
+const HOLDING = {
+  degraded_control: { cause: 'stale', since: '2026-11-30T09:10:00+01:00' },
+  reference_day: '2026-11-28',
+  vwc: null,
+};
+
+async function mountZones(zones: SerializedIrrigationZone[]) {
+  const device = makeSteeringDevice({
+    irrigationStrategy: makeStrategy(),
+    irrigationZones: zones,
+    irrigationSupply: { open_zone_id: null, claims: [] },
+    layoutRevision: 7,
+  });
+  const el = await fixture<IrrigationDialog>(html`
+    <irrigation-dialog
+      .open=${true}
+      .device=${device}
+      .growspaceName=${'Tent 1'}
+      .initialTab=${'overview'}
+    ></irrigation-dialog>
+  `);
+  await el.updateComplete;
+  return el;
+}
+
+async function scopeControl(el: IrrigationDialog) {
+  const scope = el.shadowRoot!.querySelector('irrigation-zone-scope') as LitElement | null;
+  await scope?.updateComplete;
+  return scope;
+}
+
+async function zonePanel(el: IrrigationDialog) {
+  const panel = (await overviewRoot(el)).querySelector('irrigation-zone-panel') as LitElement;
+  await panel.updateComplete;
+  return panel.shadowRoot!;
+}
+
+describe('IrrigationDialog – Irrigation Zone scope', () => {
+  it('keeps the growspace pill, and shows no scope, for a single zone', async () => {
+    const el = await mountZones([zoneOf('left', '')]);
+    expect(el.shadowRoot!.querySelector('.growspace-pill')?.textContent).toBe('Tent 1');
+    expect(el.shadowRoot!.querySelector('irrigation-zone-scope')).toBeNull();
+  });
+
+  it('carries Whole tent and each zone in place of the pill with two zones', async () => {
+    const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right', HOLDING)]);
+    expect(el.shadowRoot!.querySelector('.growspace-pill')).toBeNull();
+    const scope = await scopeControl(el);
+    const labels = [...scope!.shadowRoot!.querySelectorAll('button')].map((b) =>
+      normalize(b.textContent)
+    );
+    expect(labels).toEqual(['Whole tent', 'Left', 'Right▲Holding — no trustworthy probe']);
+  });
+
+  it("reads the chosen zone's scope on Overview: its banner and its status card", async () => {
+    const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right', HOLDING)]);
+    // Whole tent: the troubled zone's banner above the growspace's own diagnostics.
+    let panel = await zonePanel(el);
+    expect(normalize(panel.querySelector('.zone-banner strong')?.textContent)).toBe(
+      'Right: Probe stopped reporting'
+    );
+    expect(panel.querySelector('.zone-card')).toBeNull();
+
+    const scope = await scopeControl(el);
+    scope!.shadowRoot!.querySelectorAll('button')[1].click();
+    await el.updateComplete;
+    panel = await zonePanel(el);
+    expect(panel.querySelector('.zone-banner')).toBeNull();
+    expect(normalize(panel.querySelector('.zone-card')?.textContent)).toContain('VWC (TEROS Left)');
+    // A zone's scope does not show the growspace's default-zone diagnostics.
+    expect(normalize((await overviewRoot(el)).textContent)).not.toContain(
+      'Crop steering data is currently unavailable'
+    );
+  });
+
+  it("turns on a holding zone's replay at the layout revision the dialog saw", async () => {
+    const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right', HOLDING)]);
+    const link = (await zonePanel(el)).querySelector<HTMLButtonElement>('button.replay-link')!;
+    link.click();
+    await el.updateComplete;
+    expect(sliceTurnOnZoneReplay).toHaveBeenCalledWith('gs1', 'right', 7);
+  });
+
+  it('reports a layout revision conflict and merges nothing', async () => {
+    const { WSError } = await import('../services/errors');
+    vi.mocked(sliceTurnOnZoneReplay).mockRejectedValueOnce(new WSError('conflict', 'stale'));
+    const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right', HOLDING)]);
+    (await zonePanel(el)).querySelector<HTMLButtonElement>('button.replay-link')!.click();
+    await vi.waitFor(() =>
+      expect(normalize(el.shadowRoot!.querySelector('.toast-message')?.textContent)).toBe(
+        'The zones changed since this dialog loaded. Reload and try again.'
+      )
+    );
   });
 });

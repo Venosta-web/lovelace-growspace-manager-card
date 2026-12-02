@@ -85,7 +85,11 @@ import {
   type SteeringPhase,
 } from './irrigation-command';
 import type { IrrigationMode, PhaseWindows, IrrigationAnalytics } from './schema';
-import { IrrigationAnalyticsSchema } from './schema';
+import {
+  IrrigationAnalyticsSchema,
+  UpdateIrrigationZonePayloadSchema,
+  ZoneEditResultSchema,
+} from './schema';
 import {
   patchDeviceIrrigationConfig,
   patchDeviceProgramBinding,
@@ -740,6 +744,26 @@ export async function assignIrrigationProgram(
     },
     growspaceId
   );
+}
+
+/**
+ * Turn on a degraded zone's [[Replay Fallback]] (ADR-0062): the "turn on
+ * replay" link of a holding zone's banner. A zone edit commits behind the
+ * layout revision guard, so a conflict is thrown to the caller and nothing is
+ * merged (ADR-0032); the growspace payload brings the new state back.
+ */
+export async function turnOnZoneReplay(
+  growspaceId: string,
+  zoneId: string,
+  expectedLayoutRevision: number
+): Promise<void> {
+  const payload: z.infer<typeof UpdateIrrigationZonePayloadSchema> = {
+    growspace_id: growspaceId,
+    expected_layout_revision: expectedLayoutRevision,
+    zone_id: zoneId,
+    degraded_fallback: 'replay',
+  };
+  await hassCall('growspace_manager/update_irrigation_zone', payload, ZoneEditResultSchema);
 }
 
 /**
