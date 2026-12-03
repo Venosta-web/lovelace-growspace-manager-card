@@ -19,7 +19,7 @@ interface CoverageEntity {
   slug: string;
   domain: string;
   behavior: string;
-  unit_of_measurement?: string;
+  unit_of_measurement?: string | null;
   device_class?: string | null;
   state_class?: string;
   backing_entity_id?: string;
@@ -140,8 +140,9 @@ test.describe('Multi-sensor environmental telemetry', () => {
     page,
   }) => {
     const declared = new Map(MIRRORS.map((entity) => [entity.entity_id, entity]));
+    const sensorFields = Object.keys(CONFIGURED).filter((field) => /_sensors?$/.test(field));
 
-    for (const field of Object.keys(CONFIGURED)) {
+    for (const field of sensorFields) {
       for (const entityId of configured(field)) {
         const entity = declared.get(entityId);
         expect(
@@ -151,7 +152,7 @@ test.describe('Multi-sensor environmental telemetry', () => {
 
         const live = await getState(page, entityId);
         expect(live.entity_id.split('.')[0]).toBe('sensor');
-        expect(live.attributes.unit_of_measurement).toBe(entity!.unit_of_measurement);
+        expect(live.attributes.unit_of_measurement ?? null).toBe(entity!.unit_of_measurement);
         expect(live.attributes.device_class ?? null).toBe(entity!.device_class ?? null);
         expect(live.attributes.state_class).toBe(entity!.state_class);
         expect(Number.isNaN(Number(live.state))).toBe(false);

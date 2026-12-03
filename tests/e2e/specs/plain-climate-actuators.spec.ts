@@ -151,7 +151,8 @@ test.describe('Plain Home Assistant climate actuators', () => {
     await Promise.all([
       setNumber(page, TEMPERATURE, 35),
       setNumber(page, HUMIDITY, 80),
-      setNumber(page, VPD, 2),
+      // Below the circulation band and above the dehumidifier's on threshold.
+      setNumber(page, VPD, 0.9),
     ]);
 
     for (const entities of [CIRCULATION, EXHAUST]) {
