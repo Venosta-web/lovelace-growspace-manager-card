@@ -63,7 +63,9 @@ import '../features/config/components/supplemental-lights-editor';
 import {
   getSupplementalLights,
   supplementalOutputOptions,
+  saveExternalMainLightSchedule,
   saveSupplementalLight,
+  type ExternalMainLightScheduleEdit,
   type SupplementalLightEdit,
   type SupplementalLightSchedule,
 } from '../slices/growspace/supplemental-lights';
@@ -1272,7 +1274,7 @@ export class ConfigDialog extends LitElement {
     if (
       heatmap.sub.kind === 'editing-group' ||
       subareas.sub.kind === 'editing-subarea' ||
-      this._sm.supplementalLightEdit?.saving
+      this._growlightsSaving()
     )
       return;
     const device = this._deviceForDirtyCheck();
@@ -1317,7 +1319,7 @@ export class ConfigDialog extends LitElement {
   };
 
   private _switchTab(tab: ConfigTab) {
-    if (this._sm.supplementalLightEdit?.saving) return;
+    if (this._growlightsSaving()) return;
     const device = this._deviceForDirtyCheck();
     this._sm = device
       ? requestTabSwitch(this._sm, tab as ConfigTabId, device)
@@ -1859,7 +1861,7 @@ export class ConfigDialog extends LitElement {
   }
 
   private _handleEnvGrowspaceChange(e: Event) {
-    if (this._sm.supplementalLightEdit?.saving) {
+    if (this._growlightsSaving()) {
       (e.target as HTMLSelectElement).value = this._sm.environment.values.selectedGrowspaceId;
       return;
     }
@@ -1874,6 +1876,7 @@ export class ConfigDialog extends LitElement {
 
   private _applyEnvGrowspaceChange(growspaceId: string) {
     this._t({ type: 'SET_SUPPLEMENTAL_LIGHT_EDIT' });
+    this._t({ type: 'SET_EXTERNAL_SCHEDULE_EDIT' });
     const device = this.devices.find((d) => d.deviceId === growspaceId);
     if (device) {
       this._t({ type: 'RESET_FROM_DEVICE', device });
@@ -2182,6 +2185,11 @@ export class ConfigDialog extends LitElement {
     `;
   }
 
+  /** A Growlights write is in flight, so navigation and re-reads wait for it. */
+  private _growlightsSaving(): boolean {
+    return Boolean(this._sm.supplementalLightEdit?.saving || this._sm.externalScheduleEdit?.saving);
+  }
+
   private _stopSupplementalStatus(): void {
     window.clearInterval(this._supplementalPoll);
     this._supplementalRead?.abort();
@@ -2207,12 +2215,7 @@ export class ConfigDialog extends LitElement {
 
   private async _refreshSupplementalStatus(): Promise<void> {
     const id = this._supplementalGrowspaceId;
-    if (
-      !id ||
-      this._supplementalUnsupported ||
-      this._supplementalRead ||
-      this._sm.supplementalLightEdit?.saving
-    )
+    if (!id || this._supplementalUnsupported || this._supplementalRead || this._growlightsSaving())
       return;
     const request = new AbortController();
     this._supplementalRead = request;
@@ -2276,6 +2279,28 @@ export class ConfigDialog extends LitElement {
     void this._refreshSupplementalStatus();
   }
 
+  private async _saveExternalSchedule({ clear }: { clear: boolean }): Promise<void> {
+    const edit = this._sm.externalScheduleEdit;
+    const id = this._supplementalGrowspaceId;
+    if (!id || !edit || edit.saving) return;
+    const pending: ExternalMainLightScheduleEdit = { ...edit, saving: true, error: undefined };
+    this._t({ type: 'SET_EXTERNAL_SCHEDULE_EDIT', edit: pending });
+    this._supplementalRead?.abort();
+    this._supplementalRead = undefined;
+    try {
+      await saveExternalMainLightSchedule(id, clear ? null : edit.schedule);
+      if (this._sm.externalScheduleEdit !== pending) return;
+      this._t({ type: 'SET_EXTERNAL_SCHEDULE_EDIT' });
+    } catch (error) {
+      if (this._sm.externalScheduleEdit !== pending) return;
+      this._t({
+        type: 'SET_EXTERNAL_SCHEDULE_EDIT',
+        edit: { ...edit, error: error instanceof Error ? error.message : String(error) },
+      });
+    }
+    void this._refreshSupplementalStatus();
+  }
+
   private _renderGrowlightTab() {
     const growspaceId = this._sm.environment.values.selectedGrowspaceId;
     const deps = {
@@ -2306,6 +2331,7 @@ export class ConfigDialog extends LitElement {
                 : undefined}
               .readError=${this._supplementalReadError}
               .edit=${this._sm.supplementalLightEdit}
+              .externalScheduleEdit=${this._sm.externalScheduleEdit}
               .entityOptions=${this._supplementalOutputs(
                 deps.entityOptions(['light', 'switch'], null)
               )}
@@ -2316,6 +2342,11 @@ export class ConfigDialog extends LitElement {
               @supplemental-save-requested=${(
                 event: CustomEvent<{ remove: boolean; releaseAnyway: boolean }>
               ) => this._saveSupplementalLight(event.detail)}
+              @external-schedule-edit-changed=${(
+                event: CustomEvent<ExternalMainLightScheduleEdit | undefined>
+              ) => this._t({ type: 'SET_EXTERNAL_SCHEDULE_EDIT', edit: event.detail })}
+              @external-schedule-save-requested=${(event: CustomEvent<{ clear: boolean }>) =>
+                this._saveExternalSchedule(event.detail)}
             ></supplemental-lights-editor>`
           : nothing}
       </config-growlight-tab>

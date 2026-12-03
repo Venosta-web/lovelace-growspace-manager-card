@@ -3,6 +3,8 @@ import { customElement, property } from 'lit/decorators.js';
 import { mdiWhiteBalanceSunny } from '@mdi/js';
 import { dialogStyles } from '../../../styles/dialog.styles';
 import type {
+  ExternalMainLightSchedule,
+  ExternalMainLightScheduleEdit,
   SupplementalLight,
   SupplementalLightEdit,
   SupplementalLightSchedule,
@@ -17,11 +19,46 @@ const newWindow = (): SupplementalLight['windows'][number] => ({
   end: { anchor: 'lights_off', offset_minutes: 0 },
 });
 
+const DAY_MINUTES = 1440;
+
+/** Local clock time of a minute counted from the main cycle's day, with its day. */
+function clockLabel(absolute: number): string {
+  const minuteOfDay = ((absolute % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
+  const hour = String(Math.floor(minuteOfDay / 60)).padStart(2, '0');
+  const minute = String(minuteOfDay % 60).padStart(2, '0');
+  const day = Math.floor(absolute / DAY_MINUTES);
+  return `${hour}:${minute}${day === 1 ? ' next day' : day === -1 ? ' previous day' : ''}`;
+}
+
+function minuteOfDay(clock: string): number | undefined {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : undefined;
+}
+
+/**
+ * The cycle an External Main-Light Schedule spans: lights-on to the next
+ * lights-off, crossing midnight when lights-off is earlier on the clock.
+ */
+function plannedCycle({ lights_on_time, lights_off_time }: ExternalMainLightSchedule): {
+  text: string;
+  valid: boolean;
+} {
+  const on = minuteOfDay(lights_on_time);
+  const off = minuteOfDay(lights_off_time);
+  if (on === undefined || off === undefined) {
+    return { text: 'Enter both planned times.', valid: false };
+  }
+  const duration = (off - on + DAY_MINUTES) % DAY_MINUTES;
+  if (!duration) return { text: 'Lights-off must differ from lights-on.', valid: false };
+  return { text: `${clockLabel(on)}–${clockLabel(on + duration)}`, valid: true };
+}
+
 @customElement('supplemental-lights-editor')
 export class SupplementalLightsEditor extends LitElement {
   @property({ attribute: false }) entityOptions: string[] = [];
   @property({ attribute: false }) schedule?: SupplementalLightSchedule;
   @property({ attribute: false }) edit?: SupplementalLightEdit;
+  @property({ attribute: false }) externalScheduleEdit?: ExternalMainLightScheduleEdit;
   @property({ attribute: false }) readError = '';
   @property({ attribute: false }) canEdit = true;
 
@@ -74,6 +111,11 @@ export class SupplementalLightsEditor extends LitElement {
       .endpoint label {
         display: grid;
         gap: 4px;
+      }
+      .external-schedule {
+        display: grid;
+        gap: 8px;
+        padding-block: 12px;
       }
       .endpoint input,
       .endpoint select {
@@ -131,24 +173,149 @@ export class SupplementalLightsEditor extends LitElement {
     );
   }
 
+  private _changeExternalScheduleEdit(externalScheduleEdit?: ExternalMainLightScheduleEdit): void {
+    this.dispatchEvent(
+      new CustomEvent('external-schedule-edit-changed', {
+        detail: externalScheduleEdit,
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  private _saveExternalSchedule(clear: boolean): void {
+    this.dispatchEvent(
+      new CustomEvent('external-schedule-save-requested', {
+        detail: { clear },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  private _renderExternalScheduleEdit(
+    externalScheduleEdit: ExternalMainLightScheduleEdit,
+    saved: boolean
+  ) {
+    const { schedule, saving } = externalScheduleEdit;
+    const cycle = plannedCycle(schedule);
+    const setTime = (key: keyof ExternalMainLightSchedule) => (event: Event) => {
+      if (saving) return;
+      this._changeExternalScheduleEdit({
+        schedule: { ...schedule, [key]: (event.target as HTMLInputElement).value },
+      });
+    };
+    return html`
+      <div class="endpoint">
+        <label>
+          Planned main lights-on
+          <input
+            type="time"
+            .value=${schedule.lights_on_time}
+            ?disabled=${saving}
+            @input=${setTime('lights_on_time')}
+          />
+        </label>
+        <label>
+          Planned main lights-off
+          <input
+            type="time"
+            .value=${schedule.lights_off_time}
+            ?disabled=${saving}
+            @input=${setTime('lights_off_time')}
+          />
+        </label>
+      </div>
+      <p class="secondary" aria-live="polite">${cycle.text}</p>
+      ${externalScheduleEdit.error
+        ? html`<p role="alert">${externalScheduleEdit.error}</p>`
+        : nothing}
+      <div class="actions">
+        <button
+          class="md3-button filled"
+          type="button"
+          ?disabled=${saving || !cycle.valid}
+          @click=${() => this._saveExternalSchedule(false)}
+        >
+          Save planned times
+        </button>
+        <button
+          class="md3-button tonal"
+          type="button"
+          ?disabled=${saving}
+          @click=${() => this._changeExternalScheduleEdit()}
+        >
+          Cancel
+        </button>
+        ${saved
+          ? html`<button
+              class="md3-button text"
+              type="button"
+              ?disabled=${saving}
+              @click=${() => this._saveExternalSchedule(true)}
+            >
+              Clear planned times
+            </button>`
+          : nothing}
+      </div>
+    `;
+  }
+
+  /**
+   * The External Main-Light Schedule anchors windows only while Growspace
+   * Manager does not control the main light; otherwise the managed schedule does.
+   */
+  private _renderExternalSchedule(schedule: SupplementalLightSchedule) {
+    if (schedule.main_light_managed === undefined) return nothing;
+    const saved = schedule.external_main_light_schedule ?? null;
+    if (schedule.main_light_managed) {
+      return html`<p class="secondary">
+        Windows follow the managed main-light
+        schedule.${saved
+          ? ` Planned times ${plannedCycle(saved).text} are kept for when Growspace Manager stops controlling the main light.`
+          : ''}
+      </p>`;
+    }
+    return html`
+      <section class="external-schedule" aria-label="External main-light schedule">
+        <p>
+          ${saved
+            ? `Planned main-light cycle · ${plannedCycle(saved).text}`
+            : 'Set the planned times of a main light that runs on its own timer to anchor Supplemental Light Windows.'}
+        </p>
+        ${this.externalScheduleEdit
+          ? this._renderExternalScheduleEdit(this.externalScheduleEdit, Boolean(saved))
+          : this.canEdit
+            ? html`<div class="actions">
+                <button
+                  class="md3-button tonal"
+                  type="button"
+                  ?disabled=${Boolean(this.edit)}
+                  @click=${() => {
+                    this._changeExternalScheduleEdit({
+                      schedule: saved ?? { lights_on_time: '06:00', lights_off_time: '18:00' },
+                    });
+                  }}
+                >
+                  ${saved ? 'Edit planned times' : 'Set planned times'}
+                </button>
+              </div>`
+            : nothing}
+      </section>
+    `;
+  }
+
   private _endpointMinutes(endpoint: Endpoint, duration: number): number {
     return (endpoint.anchor === 'lights_off' ? duration : 0) + endpoint.offset_minutes;
   }
 
   private _preview(window: SupplementalLight['windows'][number]): string {
     const cycle = this.schedule?.cycle;
-    if (!cycle) return 'Configure a managed main light to preview this window.';
+    if (!cycle) return 'Configure the main-light cycle to preview this window.';
     const start = this._endpointMinutes(window.start, cycle.duration_minutes);
     const end = this._endpointMinutes(window.end, cycle.duration_minutes);
     if (!Number.isInteger(start) || !Number.isInteger(end)) return 'Enter whole minutes.';
-    const clock = (offset: number) => {
-      const absolute = cycle.start_minute + offset;
-      const minuteOfDay = ((absolute % 1440) + 1440) % 1440;
-      const hour = String(Math.floor(minuteOfDay / 60)).padStart(2, '0');
-      const minute = String(minuteOfDay % 60).padStart(2, '0');
-      const day = Math.floor(absolute / 1440);
-      return `${hour}:${minute}${day === 1 ? ' next day' : day === -1 ? ' previous day' : ''}`;
-    };
+    const clock = (offset: number) => clockLabel(cycle.start_minute + offset);
     const range = `${clock(start)}–${clock(end)}`;
     if (start >= end) return `${range}. End must follow start.`;
     if (start < 0 || end > cycle.duration_minutes) return `${range}. Outside the main-light cycle.`;
@@ -326,6 +493,7 @@ export class SupplementalLightsEditor extends LitElement {
         ${this.readError ? html`<p role="status">${this.readError}</p>` : nothing}
         ${this.schedule
           ? html`
+              ${this._renderExternalSchedule(this.schedule)}
               ${this.schedule.lights.length
                 ? html`<ul class="light-list">
                     ${this.schedule.lights.map(
@@ -339,7 +507,7 @@ export class SupplementalLightsEditor extends LitElement {
                                   class="md3-button tonal"
                                   type="button"
                                   aria-label=${`Edit ${light.entity_id}`}
-                                  ?disabled=${Boolean(this.edit)}
+                                  ?disabled=${Boolean(this.edit || this.externalScheduleEdit)}
                                   @click=${() => {
                                     this._changeEdit({ original: light.entity_id, light });
                                   }}
@@ -363,7 +531,9 @@ export class SupplementalLightsEditor extends LitElement {
                 : nothing}
               ${!this.schedule.cycle
                 ? html`<p class="secondary">
-                    Save a managed main light before adding a Supplemental Light.
+                    ${this.schedule.main_light_managed === false
+                      ? 'Set the planned main-light times before adding a Supplemental Light.'
+                      : 'Save a managed main light before adding a Supplemental Light.'}
                   </p>`
                 : nothing}
               ${this.edit
@@ -372,7 +542,7 @@ export class SupplementalLightsEditor extends LitElement {
                   ? html`<button
                       class="md3-button tonal"
                       type="button"
-                      ?disabled=${!this.schedule.cycle}
+                      ?disabled=${!this.schedule.cycle || Boolean(this.externalScheduleEdit)}
                       @click=${() => {
                         this._changeEdit({
                           light: { entity_id: '', enabled: true, windows: [newWindow()] },
