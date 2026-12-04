@@ -63,6 +63,8 @@ jobs:
           GSM_RELEASE_UPDATE_PLANT_REQUEST_FIXTURE: ${{ runner.temp }}/gsm-release-update_plant_request_v1.json
           GSM_PRERELEASE_IRRIGATION_CONTROLLER_FIXTURE: ${{ runner.temp }}/gsm-prerelease-irrigation_controller_v1.json
           GSM_RELEASE_IRRIGATION_CONTROLLER_FIXTURE: ${{ runner.temp }}/gsm-release-irrigation_controller_v1.json
+          GSM_PRERELEASE_DELIVERY_ATTEMPTS_FIXTURE: ${{ runner.temp }}/gsm-prerelease-delivery_attempts_day_v1.json
+          GSM_RELEASE_DELIVERY_ATTEMPTS_FIXTURE: ${{ runner.temp }}/gsm-release-delivery_attempts_day_v1.json
           GSM_PRERELEASE_ACTIVE_RUN_SENSOR_FIXTURE: ${{ runner.temp }}/gsm-prerelease-active_run_sensor_v1.json
           GSM_RELEASE_ACTIVE_RUN_SENSOR_FIXTURE: ${{ runner.temp }}/gsm-release-active_run_sensor_v1.json
           GSM_PRERELEASE_GROW_RUN_STARTED_FIXTURE: ${{ runner.temp }}/gsm-prerelease-grow_run_started_v1.json

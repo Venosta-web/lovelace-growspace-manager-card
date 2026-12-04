@@ -39,7 +39,8 @@ const visuallyHidden = css`
   }
 `;
 
-const toneColors = css`
+/** A Zone Headline's tone, as its glyph is coloured on every zone surface. */
+export const toneColors = css`
   .tone-error {
     color: var(--gm-status-danger);
   }

@@ -902,6 +902,19 @@ A degraded zone set to `degraded_fallback: replay` repeating its [[Reference Day
 **Reference Day**
 The most recent clean, compatible past day whose confirmed steering shots a [[Replay Fallback]] would repeat. Reported on the zone even while it holds, so the banner can name it.
 
+**Delivery Attempt**
+One request the pump was asked for, kept durably for seven days whatever became of it: queued, sent, suppressed, aborted or completed (growspace_manager ADR-0055). The card reads one growspace's day of them through `get_delivery_attempts` (`slices/irrigation/delivery-attempts.ts`); a drain belongs to no zone.
+
+**Dispensed Volume**
+What a growspace's daily caps are charged with: one cycle and its litres for every Delivery Attempt whose pump confirmed ON that local day (growspace_manager ADR-0054). The payload carries the totals as `volume_dispensed_today` and `cycles_today`; `chargedByZone` splits a day the same way.
+
+**Supply Claim**
+A zone's place in the shared supply's queue: it says only that the zone is due, with its `due_at` and what asked (schedule, steering, fallback or a Manual Run, which goes to the front). At the front the zone decides afresh (growspace_manager ADR-0061). The card reads the claims, in service order, and the zone the pump is serving off the payload's `supply`; it never infers either from a zone's `state`, so a backend that does not report the supply reads as "Not reported", not as idle.
+
+**Whole-tent Pump Card**
+What Overview shows of the shared supply on the **Whole tent** scope (growspace_manager ADR-0066 item 2): the zone the pump is serving, the next [[Supply Claim]] with its due time, and the [[Dispensed Volume]] meter, "Toward daily cap X / Y L · n / m cycles", stacked by zone colour. Beside it, the **Zones** list: each zone's phase, VWC, litres today and [[Zone Headline]], a row opening that zone's scope. The daily cap is a growspace-wide hold, so it is said here once and never stamped on a zone. The split by zone comes from the day's [[Delivery Attempt]]s (`get_delivery_attempts`), summed as the backend charges its cap — one cycle and its litres per attempt charged that day; the label keeps the payload's own totals, and any part the day does not itemise yet is a neutral segment rather than a share guessed onto a zone. `whole-tent.viewmodel.ts` derives it; `irrigation-whole-tent.ts` renders it.
+_Avoid_: pump status (the safety chip owns the controller's state)
+
 **Irrigation Dialog SM**
 A single root state machine that owns the Irrigation Dialog's interaction state. Tab (`overview | steering | substrate_ec | schedules | config | ...`) is the top-level state; each tab has substates for editing rows and pending confirmations (e.g. Phase Window changes). Tab switches are guarded by per-tab "dirty" predicates. The dialog component renders the SM; data writes go through the Irrigation slice's mutators. Replaces the 35 sibling `@state()` flags in `irrigation-dialog.ts`. The same tab-keyed shape applies to the Config and Strain Library dialogs; both satisfy [[DialogStateMachine]]. The [[Strain Editor SM]] follows a different (tab-free) shape and does not satisfy `DialogStateMachine`. Strain Library and Strain Editor SMs land together because the library hosts the editor and their dirty predicates are coupled.
 

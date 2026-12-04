@@ -160,7 +160,8 @@ function deriveScheduleRows(
   }));
 }
 
-function dispensedTodayLabel(
+/** The Dispensed Volume against whichever daily caps are set (ADR-0054 item 6). */
+export function dispensedTodayLabel(
   volume: number,
   cycles: number,
   volumeCap: number | null | undefined,

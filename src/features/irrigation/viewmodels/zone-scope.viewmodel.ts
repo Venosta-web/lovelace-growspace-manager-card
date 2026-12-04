@@ -286,7 +286,12 @@ export function deriveZoneBanner(
   return body ? { zoneId: zone.id, zoneName, ...body } : null;
 }
 
-const percent = (value: number | null | undefined): string =>
+/** A zone's steering phase as the card names it: the wire's `p2` reads P2. */
+export const zonePhase = (zone: SerializedIrrigationZone): string =>
+  zone.active_steering_phase?.toUpperCase() ?? '—';
+
+/** A VWC or target as the zone surfaces print it: one decimal, or a dash. */
+export const percent = (value: number | null | undefined): string =>
   typeof value === 'number' ? `${Number(value.toFixed(1))}%` : '—';
 
 function deriveStatusCard(
@@ -311,8 +316,7 @@ function deriveStatusCard(
     zoneName,
     color,
     headline: deriveZoneHeadline(zone, device.irrigationSupply),
-    // The wire spells the phase lowercase (`p2`); the card names it P2.
-    phase: zone.active_steering_phase?.toUpperCase() ?? '—',
+    phase: zonePhase(zone),
     vwc: percent(zone.vwc),
     vwcSource,
     target: percent(zone.irrigation_strategy?.target_vwc_percent),
@@ -330,6 +334,29 @@ function deriveStatusCard(
   };
 }
 
+/** A zone as the irrigation surfaces show it: its grower order, name and colour. */
+export interface OrderedZone {
+  zone: SerializedIrrigationZone;
+  name: string;
+  color: string;
+}
+
+/**
+ * The device's zones in the grower's order, each with the name and series
+ * colour every zone surface uses — the scope control, the Pump card's meter and
+ * the Zones list must agree on which colour is which zone.
+ */
+export function orderedZones(device: GrowspaceDevice | undefined): OrderedZone[] {
+  return [...(device?.irrigationZones ?? [])]
+    .map((zone, index) => ({ zone, position: zone.order ?? index }))
+    .sort((a, b) => a.position - b.position)
+    .map(({ zone }, index) => ({
+      zone,
+      name: zone.name || `Zone ${index + 1}`,
+      color: ZONE_COLORS[index % ZONE_COLORS.length],
+    }));
+}
+
 /**
  * Pure factory: device + chosen scope + text → the zone scope's render input.
  * A scope naming a zone that has gone, or any scope with one zone, reads as
@@ -341,14 +368,7 @@ export function createZoneScopeViewModel(
   text: ZoneText
 ): ReadableAtom<ZoneScopeViewModel> {
   return computed([$device, $scope], (device, scope) => {
-    const zones = [...(device?.irrigationZones ?? [])]
-      .map((zone, index) => ({ zone, position: zone.order ?? index }))
-      .sort((a, b) => a.position - b.position)
-      .map(({ zone }, index) => ({
-        zone,
-        name: zone.name || `Zone ${index + 1}`,
-        color: ZONE_COLORS[index % ZONE_COLORS.length],
-      }));
+    const zones = orderedZones(device);
     const supply = device?.irrigationSupply;
     const ownsProbeBanners = zones.some(({ zone }) => zone.degraded_control !== undefined);
 
