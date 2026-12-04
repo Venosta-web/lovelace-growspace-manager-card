@@ -173,6 +173,11 @@ describe('Supplemental Lights editor', () => {
         editor.shadowRoot!.querySelector<HTMLInputElement>('input[name="stage-min-age"]')?.value
       ).toBe('7')
     );
+    // The stage options render after the select binds its value, so a saved
+    // requirement must still preselect its stage when reopened.
+    expect(
+      editor.shadowRoot!.querySelector<HTMLSelectElement>('select[name="stage-requirement"]')!.value
+    ).toBe('flower');
   });
 
   it("never offers Growspace Manager's own switches as an output", async () => {

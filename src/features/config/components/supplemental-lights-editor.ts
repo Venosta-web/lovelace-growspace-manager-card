@@ -422,9 +422,12 @@ export class SupplementalLightsEditor extends LitElement {
                 );
               }}
             >
-              <option value="">Any stage (no requirement)</option>
+              <option value="" ?selected=${!requirement}>Any stage (no requirement)</option>
               ${SUPPLEMENTAL_STAGES.map(
-                (stage) => html`<option value=${stage}>${STAGE_LABELS[stage]}</option>`
+                (stage) =>
+                  html`<option value=${stage} ?selected=${requirement?.stage === stage}>
+                    ${STAGE_LABELS[stage]}
+                  </option>`
               )}
             </select>
           </label>
