@@ -4,10 +4,22 @@ import { hassCall } from '../../services/hass-call';
 const anchorSchema = z.enum(['lights_on', 'lights_off']);
 const endpointSchema = z.object({ anchor: anchorSchema, offset_minutes: z.number().int() });
 const windowSchema = z.object({ start: endpointSchema, end: endpointSchema });
+// Living stages only: dry and cure Plants are harvested and never gate a light.
+export const SUPPLEMENTAL_STAGES = ['seedling', 'clone', 'mother', 'veg', 'flower'] as const;
+/** The backend refuses stage ages above this. */
+const MAX_STAGE_AGE = 3650;
+const stageRequirementSchema = z.object({
+  stage: z.enum(SUPPLEMENTAL_STAGES),
+  unit: z.enum(['days', 'weeks']),
+  min_age: z.number().int().nullable(),
+  max_age: z.number().int().nullable(),
+});
 const lightSchema = z.object({
   entity_id: z.string(),
   enabled: z.boolean(),
   windows: z.array(windowSchema),
+  // Optional so a backend from before #961, which never sends it, still parses.
+  stage_requirement: stageRequirementSchema.nullable().optional(),
 });
 const externalMainLightScheduleSchema = z.object({
   lights_on_time: z.string(),
@@ -26,6 +38,8 @@ const scheduleSchema = z.object({
       light: lightSchema,
       state: z.string(),
       active: z.boolean(),
+      // Inside a window but held off; absent from a backend before #961.
+      in_window: z.boolean().optional(),
       window: z.object({ start: z.string(), end: z.string() }).nullable(),
       reason: z.string().nullable(),
       warnings: z.array(z.string()),
@@ -37,6 +51,7 @@ const saveResultSchema = z.object({
 });
 
 export type SupplementalLight = z.infer<typeof lightSchema>;
+export type StageRequirement = z.infer<typeof stageRequirementSchema>;
 export type SupplementalLightSchedule = z.infer<typeof scheduleSchema>;
 export type ExternalMainLightSchedule = z.infer<typeof externalMainLightScheduleSchema>;
 
@@ -74,7 +89,9 @@ export function saveSupplementalLight(
     {
       growspace_id: growspaceId,
       ...(originalEntity && { original_entity: originalEntity }),
-      ...(light && { light }),
+      // Omit an empty requirement: a backend from before #961 refuses the key,
+      // and the current one reads its absence as "no requirement".
+      ...(light && { light: withoutEmptyRequirement(light) }),
       release_anyway: releaseAnyway,
     },
     saveResultSchema
@@ -103,4 +120,39 @@ export function saveExternalMainLightSchedule(
     { growspace_id: growspaceId, schedule },
     z.null()
   );
+}
+
+function withoutEmptyRequirement(light: SupplementalLight): SupplementalLight {
+  if (light.stage_requirement) return light;
+  const { stage_requirement: _omitted, ...rest } = light;
+  return rest;
+}
+
+/**
+ * The requirement as the grower wrote it, e.g. `flower weeks 2–6`. Matches the
+ * backend's wording so the row and the ineligibility reason read alike.
+ */
+export function describeStageRequirement(requirement: StageRequirement): string {
+  const unit = requirement.unit === 'weeks' ? 'week' : 'day';
+  const { min_age: low, max_age: high } = requirement;
+  if (low === null && high === null) return requirement.stage;
+  let span: string;
+  if (low !== null && high !== null)
+    span = low === high ? `${unit} ${low}` : `${unit}s ${low}–${high}`;
+  else if (low !== null) span = `from ${unit} ${low}`;
+  else span = `up to ${unit} ${high}`;
+  return `${requirement.stage} ${span}`;
+}
+
+/** Why a requirement could never be met, or undefined when it is saveable. */
+export function stageRequirementProblem(requirement: StageRequirement): string | undefined {
+  const ages = [requirement.min_age, requirement.max_age].filter((age) => age !== null);
+  if (ages.some((age) => !Number.isInteger(age) || age < 0 || age > MAX_STAGE_AGE)) {
+    return `Stage ages are whole numbers from 0 to ${MAX_STAGE_AGE}.`;
+  }
+  const { min_age: low, max_age: high } = requirement;
+  if (low !== null && high !== null && low > high) {
+    return 'The minimum stage age must not exceed the maximum.';
+  }
+  return undefined;
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { supplementalOutputOptions } from './supplemental-lights';
+import {
+  describeStageRequirement,
+  stageRequirementProblem,
+  supplementalOutputOptions,
+} from './supplemental-lights';
 
 describe('supplementalOutputOptions', () => {
   it('never offers Growspace Manager controls as a Supplemental Light output', () => {
@@ -13,5 +17,39 @@ describe('supplementalOutputOptions', () => {
     );
 
     expect(outputs).toEqual(['light.bar', 'switch.relay']);
+  });
+});
+
+describe('Stage Requirement wording', () => {
+  const requirement = { stage: 'flower' as const, unit: 'days' as const };
+
+  it('reads a requirement back the way the backend explains it', () => {
+    expect(describeStageRequirement({ ...requirement, min_age: null, max_age: null })).toBe(
+      'flower'
+    );
+    expect(describeStageRequirement({ ...requirement, min_age: 7, max_age: 21 })).toBe(
+      'flower days 7–21'
+    );
+    expect(
+      describeStageRequirement({ ...requirement, unit: 'weeks', min_age: 2, max_age: 2 })
+    ).toBe('flower week 2');
+    expect(describeStageRequirement({ ...requirement, min_age: 10, max_age: null })).toBe(
+      'flower from day 10'
+    );
+    expect(
+      describeStageRequirement({ ...requirement, unit: 'weeks', min_age: null, max_age: 3 })
+    ).toBe('flower up to week 3');
+  });
+
+  it('refuses bounds that could never be met', () => {
+    expect(stageRequirementProblem({ ...requirement, min_age: 9, max_age: 8 })).toBe(
+      'The minimum stage age must not exceed the maximum.'
+    );
+    for (const age of [-1, 1.5, 3651]) {
+      expect(stageRequirementProblem({ ...requirement, min_age: age, max_age: null })).toBe(
+        'Stage ages are whole numbers from 0 to 3650.'
+      );
+    }
+    expect(stageRequirementProblem({ ...requirement, min_age: 8, max_age: 8 })).toBeUndefined();
   });
 });
