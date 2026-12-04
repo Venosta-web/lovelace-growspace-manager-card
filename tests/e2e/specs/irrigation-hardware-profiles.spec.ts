@@ -7,6 +7,12 @@ const TANKS_SLUG = 'irrigation_tanks';
 const PUMPLESS_SLUG = 'climate_plain';
 const TANK_1 = `input_number.e2e_${TANKS_SLUG}_irrigation_tank_1`;
 const TANK_2 = `input_number.e2e_${TANKS_SLUG}_irrigation_tank_2`;
+// The monitored supply's Flow Meter (GSM ADR-0064) is a real sensor, because
+// the backend classifies a meter from its HA metadata; a test drives it through
+// the input it mirrors while the growspace's manual-telemetry gate is on.
+const FLOW_METER = `sensor.e2e_${MONITORED_SLUG}_irrigation_flow`;
+const FLOW_INPUT = `input_number.sim_e2e_${MONITORED_SLUG}_irrigation_flow`;
+const MONITORED_GATE = `input_boolean.sim_e2e_${MONITORED_SLUG}_manual_telemetry`;
 
 type OverviewPayload = Record<string, any>;
 
@@ -28,6 +34,12 @@ async function getOverview(page: Page, slug: string): Promise<OverviewPayload> {
   const { GrowspaceAPIResponseSchema } = await import('../../../src/slices/growspace/schema');
   const state = await getState(page, `sensor.e2e_${slug}_overview`);
   return GrowspaceAPIResponseSchema.parse(state.attributes);
+}
+
+/** The raw environment, for fields the card's schema does not declare yet (card#1040). */
+async function getRawEnvironment(page: Page, slug: string): Promise<Record<string, any>> {
+  const state = await getState(page, `sensor.e2e_${slug}_overview`);
+  return state.attributes.environment;
 }
 
 async function refreshOverview(page: Page, slug: string): Promise<void> {
@@ -108,7 +120,7 @@ test.describe('Irrigation hardware capability profiles', () => {
       callHAService(page, 'switch', 'turn_off', {
         entity_id: `switch.sim_e2e_${MONITORED_SLUG}_drain_pump`,
       }),
-      setNumber(page, entityId(MONITORED_SLUG, 'irrigation_flow'), 0),
+      setNumber(page, FLOW_INPUT, 0),
       setNumber(page, entityId(MONITORED_SLUG, 'drain_volume'), 0),
       setNumber(page, TANK_1, 80),
       setNumber(page, TANK_2, 80),
@@ -120,7 +132,7 @@ test.describe('Irrigation hardware capability profiles', () => {
   }) => {
     const irrigationPump = `switch.sim_e2e_${MONITORED_SLUG}_irrigation_pump`;
     const drainPump = `switch.sim_e2e_${MONITORED_SLUG}_drain_pump`;
-    const flow = entityId(MONITORED_SLUG, 'irrigation_flow');
+    const flow = FLOW_METER;
     const drain = entityId(MONITORED_SLUG, 'drain_volume');
 
     await callHAService(page, 'switch', 'turn_on', { entity_id: irrigationPump });
@@ -130,18 +142,23 @@ test.describe('Irrigation hardware capability profiles', () => {
     await callHAService(page, 'switch', 'turn_on', { entity_id: drainPump });
     await waitForState(page, drainPump, (state) => state.state === 'on');
 
-    await Promise.all([setNumber(page, flow, 1.75), setNumber(page, drain, 4.2)]);
-    await waitForState(page, flow, (state) => Number(state.state) === 1.75);
-    await waitForState(page, drain, (state) => Number(state.state) === 4.2);
-    await page.waitForTimeout(1_000);
-    expect(Number((await getState(page, flow)).state)).toBe(1.75);
-    expect(Number((await getState(page, drain)).state)).toBe(4.2);
+    await callHAService(page, 'input_boolean', 'turn_on', { entity_id: MONITORED_GATE });
+    try {
+      await Promise.all([setNumber(page, FLOW_INPUT, 1.75), setNumber(page, drain, 4.2)]);
+      await waitForState(page, flow, (state) => Number(state.state) === 1.75);
+      await waitForState(page, drain, (state) => Number(state.state) === 4.2);
+      await page.waitForTimeout(1_000);
+      expect(Number((await getState(page, flow)).state)).toBe(1.75);
+      expect(Number((await getState(page, drain)).state)).toBe(4.2);
+    } finally {
+      await callHAService(page, 'input_boolean', 'turn_off', { entity_id: MONITORED_GATE });
+    }
   });
 
   test('live payloads select measured and tank-derived hardware shapes', async ({ page }) => {
     const monitored = await getOverview(page, MONITORED_SLUG);
-    expect(monitored.environment.irrigation_flow_sensors).toEqual([
-      entityId(MONITORED_SLUG, 'irrigation_flow'),
+    expect((await getRawEnvironment(page, MONITORED_SLUG)).flow_meters).toEqual([
+      { entity_id: FLOW_METER, placement: 'supply' },
     ]);
     expect(monitored.environment.drain_volume_sensors).toEqual([
       entityId(MONITORED_SLUG, 'drain_volume'),
@@ -149,7 +166,7 @@ test.describe('Irrigation hardware capability profiles', () => {
     expect(monitored.environment.irrigation_tanks).toEqual([]);
 
     const tankDerived = await getOverview(page, TANKS_SLUG);
-    expect(tankDerived.environment.irrigation_flow_sensors).toEqual([]);
+    expect((await getRawEnvironment(page, TANKS_SLUG)).flow_meters ?? []).toEqual([]);
     expect(tankDerived.environment.drain_volume_sensors).toEqual([]);
     expect(tankDerived.environment.irrigation_tanks).toHaveLength(2);
     expect(tankDerived.environment.irrigation_tanks.map((tank: any) => tank.sensor_entity)).toEqual(
