@@ -255,7 +255,8 @@ test.describe('Faithful AC Infinity port simulators', () => {
     await setNumber(page, VPD, 1.6);
 
     for (const [port, expectedSpeed] of [
-      [CIRCULATION, 8],
+      // High VPD leaves circulation at its floor while the humidifier runs.
+      [CIRCULATION, 2],
       [EXHAUST, 8],
       [HUMIDIFIER, 10],
     ] as const) {
@@ -276,6 +277,8 @@ test.describe('Faithful AC Infinity port simulators', () => {
       (state) => state.state !== 'unavailable'
     );
     await setNumber(page, VPD, 0.5);
+    await waitForState(page, CIRCULATION.mode_entity, (state) => state.state === 'On');
+    await waitForState(page, CIRCULATION.speed_entity, (state) => Number(state.state) === 8);
     await waitForState(page, HUMIDIFIER.mode_entity, (state) => state.state === 'Off');
     await waitForState(page, DEHUMIDIFIER.mode_entity, (state) => state.state === 'On');
     await waitForState(page, DEHUMIDIFIER.speed_entity, (state) => Number(state.state) === 10);
@@ -291,7 +294,8 @@ test.describe('Faithful AC Infinity port simulators', () => {
     });
     await waitForState(page, GROWLIGHT.mode_entity, (state) => state.state === 'Schedule');
     await waitForState(page, GROWLIGHT.on_time_entity, (state) => state.state === '06:00:00');
-    await waitForState(page, GROWLIGHT.off_time_entity, (state) => state.state === '00:00:00');
+    // The profile's flowering anchor plant uses a 12-hour photoperiod.
+    await waitForState(page, GROWLIGHT.off_time_entity, (state) => state.state === '18:00:00');
     await waitForState(page, GROWLIGHT.power_entity, (state) => Number(state.state) === 8);
     await waitForState(page, GROWLIGHT.sunrise_switch_entity, (state) => state.state === 'on');
     await waitForState(
