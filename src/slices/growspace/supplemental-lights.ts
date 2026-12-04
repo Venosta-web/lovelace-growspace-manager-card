@@ -4,15 +4,10 @@ import { hassCall } from '../../services/hass-call';
 const anchorSchema = z.enum(['lights_on', 'lights_off']);
 const endpointSchema = z.object({ anchor: anchorSchema, offset_minutes: z.number().int() });
 const windowSchema = z.object({ start: endpointSchema, end: endpointSchema });
-export const SUPPLEMENTAL_STAGES = [
-  'seedling',
-  'clone',
-  'mother',
-  'veg',
-  'flower',
-  'dry',
-  'cure',
-] as const;
+// Living stages only: dry and cure Plants are harvested and never gate a light.
+export const SUPPLEMENTAL_STAGES = ['seedling', 'clone', 'mother', 'veg', 'flower'] as const;
+/** The backend refuses stage ages above this. */
+const MAX_STAGE_AGE = 3650;
 const stageRequirementSchema = z.object({
   stage: z.enum(SUPPLEMENTAL_STAGES),
   unit: z.enum(['days', 'weeks']),
@@ -92,7 +87,8 @@ export function saveSupplementalLight(
     {
       growspace_id: growspaceId,
       ...(originalEntity && { original_entity: originalEntity }),
-      // A light without a requirement omits the key, which also clears one.
+      // Omit an empty requirement: a backend from before #961 refuses the key,
+      // and the current one reads its absence as "no requirement".
       ...(light && { light: withoutEmptyRequirement(light) }),
       release_anyway: releaseAnyway,
     },
@@ -149,8 +145,8 @@ export function describeStageRequirement(requirement: StageRequirement): string 
 /** Why a requirement could never be met, or undefined when it is saveable. */
 export function stageRequirementProblem(requirement: StageRequirement): string | undefined {
   const ages = [requirement.min_age, requirement.max_age].filter((age) => age !== null);
-  if (ages.some((age) => !Number.isInteger(age) || age < 0)) {
-    return 'Stage ages are whole numbers from 0.';
+  if (ages.some((age) => !Number.isInteger(age) || age < 0 || age > MAX_STAGE_AGE)) {
+    return `Stage ages are whole numbers from 0 to ${MAX_STAGE_AGE}.`;
   }
   const { min_age: low, max_age: high } = requirement;
   if (low !== null && high !== null && low > high) {

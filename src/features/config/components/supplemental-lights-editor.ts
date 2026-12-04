@@ -24,8 +24,6 @@ const STAGE_LABELS: Record<StageRequirement['stage'], string> = {
   mother: 'Mother',
   veg: 'Veg',
   flower: 'Flower',
-  dry: 'Dry',
-  cure: 'Cure',
 };
 
 const newWindow = (): SupplementalLight['windows'][number] => ({
@@ -390,11 +388,10 @@ export class SupplementalLightsEditor extends LitElement {
           type="number"
           name=${name}
           min="0"
+          max="3650"
           step="1"
           inputmode="numeric"
-          .value=${requirement?.[key] === null || requirement?.[key] === undefined
-            ? ''
-            : String(requirement[key])}
+          .value=${String(requirement?.[key] ?? '')}
           ?disabled=${saving}
           @input=${(event: Event) => {
             const input = event.target as HTMLInputElement;
@@ -456,7 +453,8 @@ export class SupplementalLightsEditor extends LitElement {
         ${requirement
           ? html`<p class="secondary">
               Both bounds are inclusive. Day 0 is the day the stage started; week 1 covers days 1–7.
-              An empty growspace keeps the light off.
+              Every live plant must qualify; dry and cure plants are ignored, and a growspace with
+              no live plant keeps the light off.
             </p>`
           : nothing}
         ${problem ? html`<p role="alert">${problem}</p>` : nothing}

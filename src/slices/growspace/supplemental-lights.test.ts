@@ -45,12 +45,11 @@ describe('Stage Requirement wording', () => {
     expect(stageRequirementProblem({ ...requirement, min_age: 9, max_age: 8 })).toBe(
       'The minimum stage age must not exceed the maximum.'
     );
-    expect(stageRequirementProblem({ ...requirement, min_age: -1, max_age: null })).toBe(
-      'Stage ages are whole numbers from 0.'
-    );
-    expect(stageRequirementProblem({ ...requirement, min_age: 1.5, max_age: null })).toBe(
-      'Stage ages are whole numbers from 0.'
-    );
+    for (const age of [-1, 1.5, 3651]) {
+      expect(stageRequirementProblem({ ...requirement, min_age: age, max_age: null })).toBe(
+        'Stage ages are whole numbers from 0 to 3650.'
+      );
+    }
     expect(stageRequirementProblem({ ...requirement, min_age: 8, max_age: 8 })).toBeUndefined();
   });
 });
