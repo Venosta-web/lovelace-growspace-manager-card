@@ -60,6 +60,17 @@ import {
 } from '../slices/irrigation';
 import type { SerializedIrrigationZone } from '../services/types';
 
+// The Whole tent's day of Delivery Attempts: who spent the daily cap.
+vi.mock('../slices/irrigation/delivery-attempts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../slices/irrigation/delivery-attempts')>()),
+  // Unread unless a test says otherwise; a failed read changes nothing else.
+  fetchDeliveryAttemptsDay: vi.fn().mockRejectedValue(new Error('not read in this test')),
+}));
+import {
+  fetchDeliveryAttemptsDay as sliceFetchDeliveryAttemptsDay,
+  type DeliveryAttemptsDay,
+} from '../slices/irrigation/delivery-attempts';
+
 afterEach(() => {
   document.body.innerHTML = '';
   cropSteeringHistory$.set(new Map());
@@ -2919,12 +2930,16 @@ const HOLDING = {
   vwc: null,
 };
 
-async function mountZones(zones: SerializedIrrigationZone[]) {
+async function mountZones(
+  zones: SerializedIrrigationZone[],
+  over: Parameters<typeof makeSteeringDevice>[0] = {}
+) {
   const device = makeSteeringDevice({
     irrigationStrategy: makeStrategy(),
     irrigationZones: zones,
     irrigationSupply: { open_zone_id: null, claims: [] },
     layoutRevision: 7,
+    ...over,
   });
   const el = await fixture<IrrigationDialog>(html`
     <irrigation-dialog
@@ -2994,6 +3009,100 @@ describe('IrrigationDialog – Irrigation Zone scope', () => {
     link.click();
     await el.updateComplete;
     expect(sliceTurnOnZoneReplay).toHaveBeenCalledWith('gs1', 'right', 7);
+  });
+
+  describe('Whole tent', () => {
+    const DAY: DeliveryAttemptsDay = {
+      growspace_id: 'gs1',
+      date: '2026-12-04',
+      starts_at: '2026-12-04T00:00:00+01:00',
+      ends_at: '2026-12-05T00:00:00+01:00',
+      attempts: [
+        { attempt_id: 'a1', zone_id: 'left', charge_date: '2026-12-04', charged_l: 1.5 },
+        { attempt_id: 'a2', zone_id: 'right', charge_date: '2026-12-04', charged_l: 0.5 },
+      ] as DeliveryAttemptsDay['attempts'],
+      calibration: { zones: [] },
+    };
+
+    beforeEach(() => {
+      vi.mocked(sliceFetchDeliveryAttemptsDay).mockReset().mockResolvedValue(DAY);
+    });
+
+    async function wholeTent(el: IrrigationDialog) {
+      const root = await overviewRoot(el);
+      const tent = root.querySelector('irrigation-whole-tent') as LitElement | null;
+      await tent?.updateComplete;
+      return tent;
+    }
+
+    it('shows the Pump card and Zones list, reading who spent the cap', async () => {
+      const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right')], {
+        irrigationSupply: {
+          open_zone_id: 'left',
+          claims: [{ zone_id: 'right', due_at: '2026-12-04T09:10:00+01:00', source: 'steering' }],
+        },
+        volumeDispensedToday: 2,
+        cyclesToday: 2,
+      });
+      expect(sliceFetchDeliveryAttemptsDay).toHaveBeenCalledWith('gs1');
+      await vi.waitFor(async () => {
+        const tent = (await wholeTent(el))!.shadowRoot!;
+        expect(normalize(tent.querySelector('[data-pump="state"]')?.textContent)).toBe(
+          'Watering Left'
+        );
+        expect(normalize(tent.querySelector('[data-pump="next"]')?.textContent)).toContain(
+          'Next: Right · due'
+        );
+        expect(
+          [...tent.querySelectorAll('button.zone-row')].map((row) => normalize(row.textContent))
+        ).toEqual([expect.stringContaining('1.5 L today'), expect.stringContaining('0.5 L today')]);
+      });
+    });
+
+    it("opens a zone's scope from its row", async () => {
+      const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right')]);
+      const tent = (await wholeTent(el))!;
+      tent.shadowRoot!.querySelector<HTMLButtonElement>('button[data-zone="right"]')!.click();
+      await el.updateComplete;
+      expect(await wholeTent(el)).toBeNull();
+      expect(normalize((await zonePanel(el)).querySelector('.zone-card')?.textContent)).toContain(
+        'Right'
+      );
+    });
+
+    it('reads the day again only when a new charge lands', async () => {
+      const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right')]);
+      expect(sliceFetchDeliveryAttemptsDay).toHaveBeenCalledTimes(1);
+      el.device = { ...el.device!, name: 'Renamed, totals unchanged' };
+      await el.updateComplete;
+      expect(sliceFetchDeliveryAttemptsDay).toHaveBeenCalledTimes(1);
+      el.device = { ...el.device!, cyclesToday: 1, volumeDispensedToday: 0.4 };
+      await el.updateComplete;
+      expect(sliceFetchDeliveryAttemptsDay).toHaveBeenCalledTimes(2);
+    });
+
+    it("says nothing about the day rather than yesterday's, when the read after midnight fails", async () => {
+      const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right')], {
+        volumeDispensedToday: 2,
+        cyclesToday: 2,
+      });
+      const rows = async () =>
+        [...(await wholeTent(el))!.shadowRoot!.querySelectorAll('button.zone-row')].map((row) =>
+          normalize(row.textContent)
+        );
+      await vi.waitFor(async () => expect((await rows())[0]).toContain('1.5 L today'));
+      vi.mocked(sliceFetchDeliveryAttemptsDay).mockRejectedValueOnce(new Error('offline'));
+      // Midnight: the totals start again from nothing.
+      el.device = { ...el.device!, cyclesToday: 0, volumeDispensedToday: 0 };
+      await el.updateComplete;
+      await vi.waitFor(async () => expect((await rows())[0]).toContain('— today'));
+    });
+
+    it('is absent, and reads nothing, with a single zone', async () => {
+      const el = await mountZones([zoneOf('left', '')]);
+      expect(await wholeTent(el)).toBeNull();
+      expect(sliceFetchDeliveryAttemptsDay).not.toHaveBeenCalled();
+    });
   });
 
   it('reports a layout revision conflict and merges nothing', async () => {

@@ -29,6 +29,8 @@ import type { SafetyView } from '../../../slices/safety';
 import { statusTokens } from '../../../styles/status.styles';
 import type { ZoneScopeViewModel } from '../viewmodels/zone-scope.viewmodel';
 import './irrigation-zone-scope';
+import type { WholeTentViewModel } from '../viewmodels/whole-tent.viewmodel';
+import './irrigation-whole-tent';
 
 @customElement('irrigation-overview-tab')
 export class IrrigationOverviewTab extends LitElement {
@@ -36,6 +38,8 @@ export class IrrigationOverviewTab extends LitElement {
   @property({ attribute: false }) safetyView: SafetyView | null = null;
   /** The Irrigation Zone scope Overview reads (growspace_manager ADR-0066). */
   @property({ attribute: false }) zoneScope: ZoneScopeViewModel | null = null;
+  /** The Whole tent's Pump card and Zones list; null on a zone's scope or with one zone. */
+  @property({ attribute: false }) wholeTent: WholeTentViewModel | null = null;
   @property({ attribute: false }) pendingReplay: string | null = null;
 
   static styles = [
@@ -161,9 +165,12 @@ export class IrrigationOverviewTab extends LitElement {
   render(): TemplateResult {
     const vm = this.vm;
     const zones = html`<irrigation-zone-panel
-      .vm=${this.zoneScope}
-      .pendingReplay=${this.pendingReplay}
-    ></irrigation-zone-panel>`;
+        .vm=${this.zoneScope}
+        .pendingReplay=${this.pendingReplay}
+      ></irrigation-zone-panel>
+      ${this.wholeTent
+        ? html`<irrigation-whole-tent .vm=${this.wholeTent}></irrigation-whole-tent>`
+        : nothing}`;
     if (this.zoneScope?.hidesGrowspaceDiagnostics) {
       return html`${this._renderSafetyBanners()}${zones}`;
     }

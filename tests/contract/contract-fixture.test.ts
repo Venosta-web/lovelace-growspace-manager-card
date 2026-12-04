@@ -28,6 +28,7 @@ import {
   UpdatePlantRequestContractSchema,
 } from '../../src/slices/plant/schema';
 import { IrrigationControllerSchema } from '../../src/slices/safety/schema';
+import { DeliveryAttemptsDaySchema } from '../../src/slices/irrigation/delivery-attempts';
 import { ActiveRunSensorSchema, ListGrowRunsResultSchema } from '../../src/slices/grow-run/schema';
 import { GetGrowRunResultSchema } from '../../src/slices/grow-run/details-schema';
 import {
@@ -157,6 +158,15 @@ const CONTRACTS: FixtureContract[] = [
     schema: IrrigationControllerSchema,
     leadingVariable: 'GSM_PRERELEASE_IRRIGATION_CONTROLLER_FIXTURE',
     releaseVariable: 'GSM_RELEASE_IRRIGATION_CONTROLLER_FIXTURE',
+    releaseRequired: false,
+  },
+  // One growspace's Delivery Attempts on one local day (GSM#888): the Pump
+  // card's per-zone charges and the day timeline's marks.
+  {
+    name: 'Delivery Attempts day',
+    schema: DeliveryAttemptsDaySchema,
+    leadingVariable: 'GSM_PRERELEASE_DELIVERY_ATTEMPTS_FIXTURE',
+    releaseVariable: 'GSM_RELEASE_DELIVERY_ATTEMPTS_FIXTURE',
     releaseRequired: false,
   },
   // The Active Run Sensor and start_grow_run's two outcomes (GSM#668): the run

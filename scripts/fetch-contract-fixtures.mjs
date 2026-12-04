@@ -47,6 +47,9 @@ const PLANT_FIXTURES = ['update_plant_request_v1'];
 // The irrigation controller sensor's state and attributes — the safety chip's
 // whole read side (GSM#783). Prerelease-first like the two above.
 const SAFETY_FIXTURES = ['irrigation_controller_v1'];
+// One growspace's Delivery Attempts on one local day (GSM#888): who spent the
+// daily cap, for the Whole-tent Pump card and the day timeline.
+const IRRIGATION_FIXTURES = ['delivery_attempts_day_v1'];
 // The Active Run Sensor and the start_grow_run results (GSM#668): the run
 // chip's read side and the one command it sends. Prerelease-first as well, and
 // so are the Run Completion Preview and complete_grow_run's results (GSM#671).
@@ -175,6 +178,7 @@ export async function fetchContractFixtures({
     ...LABEL_FIXTURES,
     ...PLANT_FIXTURES,
     ...SAFETY_FIXTURES,
+    ...IRRIGATION_FIXTURES,
     ...GROW_RUN_FIXTURES,
   ]) {
     await downloadFixture({

@@ -107,6 +107,15 @@ import {
   type ZoneScopeViewModel,
 } from '../viewmodels/zone-scope.viewmodel';
 import '../components/irrigation-zone-scope';
+// The Whole tent's Pump card and Zones list (growspace_manager ADR-0066 item 2).
+import {
+  createWholeTentViewModel,
+  type WholeTentViewModel,
+} from '../viewmodels/whole-tent.viewmodel';
+import {
+  fetchDeliveryAttemptsDay,
+  type DeliveryAttemptsDay,
+} from '../../../slices/irrigation/delivery-attempts';
 // Decomposed Tanks tab (ADR-0019): the first *draft* tab adapter.
 import {
   createTanksTabViewModel,
@@ -342,12 +351,27 @@ export class IrrigationDialog extends LitElement {
   private _overviewVmController = new StoreController(this, this._overviewVm);
   /** The chosen Irrigation Zone scope; null is Whole tent. */
   private _zoneScopeAtom = atom<string | null>(null);
+  private _zoneText = createZoneText(() => this.hass);
   private _zoneScopeVm: ReadableAtom<ZoneScopeViewModel> = createZoneScopeViewModel(
     this._deviceAtom,
     this._zoneScopeAtom,
-    createZoneText(() => this.hass)
+    this._zoneText
   );
   private _zoneScopeVmController = new StoreController(this, this._zoneScopeVm);
+  /** Today's Delivery Attempts: who spent the daily cap, for the Pump card. */
+  private _deliveryDayAtom = atom<DeliveryAttemptsDay | null>(null);
+  /** The totals the day was last read at; a new charge or another growspace reads it again. */
+  private _deliveryDayRead: { deviceId: string; cycles: number; liters: number } | null = null;
+  /** The controller holds on a daily cap (`cap_volume` / `cap_cycles`). */
+  private _capHeldAtom = atom(false);
+  private _wholeTentVm: ReadableAtom<WholeTentViewModel | null> = createWholeTentViewModel(
+    this._deviceAtom,
+    this._zoneScopeAtom,
+    this._deliveryDayAtom,
+    this._capHeldAtom,
+    this._zoneText
+  );
+  private _wholeTentVmController = new StoreController(this, this._wholeTentVm);
   /** Tanks tab ViewModel — the first *draft* tab adapter ($sm-first, no $caps). */
   private _tanksVm: ReadableAtom<TanksTabViewModel> = createTanksTabViewModel(
     this._smAtom,
@@ -920,16 +944,18 @@ export class IrrigationDialog extends LitElement {
     // Mirror why the controller is holding on a tank. Like the pump options below,
     // hass never shows up in `changedProps`, so derive every update and set only
     // when the notes changed — which also moves "since 3 minutes ago" along.
+    const safety = this.device ? deriveSafetyView(this.device.deviceId, this.hass) : null;
     const holds = this.device
-      ? deriveTankHolds(
-          deriveSafetyView(this.device.deviceId, this.hass),
-          Date.now(),
-          this.hass?.language ?? 'en'
-        )
+      ? deriveTankHolds(safety, Date.now(), this.hass?.language ?? 'en')
       : [];
     if (JSON.stringify(holds) !== JSON.stringify(this._tankHolds.get())) {
       this._tankHolds.set(holds);
     }
+    // The daily cap is a growspace-wide hold: the Pump card says it once.
+    const capHeld =
+      safety?.reasons.some((r) => r.kind === 'cap_volume' || r.kind === 'cap_cycles') ?? false;
+    if (this._capHeldAtom.get() !== capHeld) this._capHeldAtom.set(capHeld);
+    this._syncDeliveryDay();
     // Mirror the switch/input_boolean pump-entity options into their atom so the
     // Config Tab ViewModel stays the single source and the component never reads
     // hass. `hass` is a plain (non-reactive) field, so it never appears in
@@ -1328,6 +1354,47 @@ export class IrrigationDialog extends LitElement {
     this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
   }
 
+  /**
+   * Read today's Delivery Attempts while the dialog shows a Whole tent, and
+   * again whenever the payload's charged totals move: a new charge is the only
+   * thing that changes who spent the cap. Another growspace, or totals that
+   * fell (midnight), make the day already held someone else's, so it is
+   * dropped at once; so is a day a read fails to replace. The meter then shows
+   * the payload's totals unattributed rather than a stale split.
+   */
+  private _syncDeliveryDay() {
+    const device = this.device;
+    if (!this.open || !device || (device.irrigationZones?.length ?? 0) < 2) {
+      this._deliveryDayRead = null;
+      return;
+    }
+    const read = {
+      deviceId: device.deviceId,
+      cycles: device.cyclesToday ?? 0,
+      liters: device.volumeDispensedToday ?? 0,
+    };
+    const last = this._deliveryDayRead;
+    if (
+      last?.deviceId === read.deviceId &&
+      last.cycles === read.cycles &&
+      last.liters === read.liters
+    ) {
+      return;
+    }
+    if (!last || last.deviceId !== read.deviceId || read.cycles < last.cycles) {
+      this._deliveryDayAtom.set(null);
+    }
+    this._deliveryDayRead = read;
+    const current = () => this._deliveryDayRead === read;
+    fetchDeliveryAttemptsDay(device.deviceId)
+      .then((day) => {
+        if (current()) this._deliveryDayAtom.set(day);
+      })
+      .catch(() => {
+        if (current()) this._deliveryDayAtom.set(null);
+      });
+  }
+
   private _onZoneScopeChange = (e: CustomEvent<{ zoneId: string | null }>) => {
     this._zoneScopeAtom.set(e.detail.zoneId);
   };
@@ -1703,8 +1770,10 @@ export class IrrigationDialog extends LitElement {
         return html`<irrigation-overview-tab
           .vm=${this._overviewVmController.value}
           .zoneScope=${this._zoneScopeVmController.value}
+          .wholeTent=${this._wholeTentVmController.value}
           .pendingReplay=${this._pendingReplay}
           @zone-replay-request=${this._onZoneReplayRequest}
+          @zone-scope-change=${this._onZoneScopeChange}
           .safetyView=${this.device
             ? deriveSafetyView(
                 this.device.deviceId,
