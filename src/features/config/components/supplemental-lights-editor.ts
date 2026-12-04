@@ -2,17 +2,31 @@ import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { mdiWhiteBalanceSunny } from '@mdi/js';
 import { dialogStyles } from '../../../styles/dialog.styles';
-import type {
-  ExternalMainLightSchedule,
-  ExternalMainLightScheduleEdit,
-  SupplementalLight,
-  SupplementalLightEdit,
-  SupplementalLightSchedule,
+import {
+  describeStageRequirement,
+  stageRequirementProblem,
+  SUPPLEMENTAL_STAGES,
+  type ExternalMainLightSchedule,
+  type ExternalMainLightScheduleEdit,
+  type StageRequirement,
+  type SupplementalLight,
+  type SupplementalLightEdit,
+  type SupplementalLightSchedule,
 } from '../../../slices/growspace/supplemental-lights';
 import '../../shared/ui/gm-entity-picker';
 import './config-section-header';
 
 type Endpoint = SupplementalLight['windows'][number]['start'];
+
+const STAGE_LABELS: Record<StageRequirement['stage'], string> = {
+  seedling: 'Seedling',
+  clone: 'Clone',
+  mother: 'Mother',
+  veg: 'Veg',
+  flower: 'Flower',
+  dry: 'Dry',
+  cure: 'Cure',
+};
 
 const newWindow = (): SupplementalLight['windows'][number] => ({
   start: { anchor: 'lights_on', offset_minutes: 0 },
@@ -108,6 +122,12 @@ export class SupplementalLightsEditor extends LitElement {
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
         gap: 8px;
       }
+      .requirement {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+        gap: 8px;
+      }
+      .requirement label,
       .endpoint label {
         display: grid;
         gap: 4px;
@@ -118,7 +138,9 @@ export class SupplementalLightsEditor extends LitElement {
         padding-block: 12px;
       }
       .endpoint input,
-      .endpoint select {
+      .endpoint select,
+      .requirement input,
+      .requirement select {
         min-width: 0;
         min-height: 44px;
         padding-inline: 8px;
@@ -359,6 +381,89 @@ export class SupplementalLightsEditor extends LitElement {
     `;
   }
 
+  private _renderRequirement(requirement: StageRequirement | null | undefined, saving?: boolean) {
+    const set = (next: StageRequirement | null) => this._setLight({ stage_requirement: next });
+    const age = (key: 'min_age' | 'max_age', label: string, name: string) => html`
+      <label>
+        ${label}
+        <input
+          type="number"
+          name=${name}
+          min="0"
+          step="1"
+          inputmode="numeric"
+          .value=${requirement?.[key] === null || requirement?.[key] === undefined
+            ? ''
+            : String(requirement[key])}
+          ?disabled=${saving}
+          @input=${(event: Event) => {
+            const input = event.target as HTMLInputElement;
+            if (!requirement) return;
+            set({ ...requirement, [key]: input.value === '' ? null : input.valueAsNumber });
+          }}
+        />
+      </label>
+    `;
+    const problem = requirement ? stageRequirementProblem(requirement) : undefined;
+    return html`
+      <fieldset class="window">
+        <legend>Stage requirement</legend>
+        <div class="requirement">
+          <label>
+            Every plant in
+            <select
+              name="stage-requirement"
+              .value=${requirement?.stage ?? ''}
+              ?disabled=${saving}
+              @change=${(event: Event) => {
+                const value = (event.target as HTMLSelectElement).value;
+                const stage = SUPPLEMENTAL_STAGES.find((item) => item === value);
+                set(
+                  stage
+                    ? { unit: 'days', min_age: null, max_age: null, ...requirement, stage }
+                    : null
+                );
+              }}
+            >
+              <option value="">Any stage (no requirement)</option>
+              ${SUPPLEMENTAL_STAGES.map(
+                (stage) => html`<option value=${stage}>${STAGE_LABELS[stage]}</option>`
+              )}
+            </select>
+          </label>
+          ${requirement
+            ? html`
+                <label>
+                  Age in
+                  <select
+                    name="stage-age-unit"
+                    .value=${requirement.unit}
+                    ?disabled=${saving}
+                    @change=${(event: Event) => {
+                      const value = (event.target as HTMLSelectElement).value;
+                      set({ ...requirement, unit: value === 'weeks' ? 'weeks' : 'days' });
+                    }}
+                  >
+                    <option value="days">Days</option>
+                    <option value="weeks">Weeks</option>
+                  </select>
+                </label>
+                ${age('min_age', 'From (optional)', 'stage-min-age')}
+                ${age('max_age', 'To (optional)', 'stage-max-age')}
+              `
+            : nothing}
+        </div>
+        ${requirement
+          ? html`<p class="secondary">
+              Both bounds are inclusive. Day 0 is the day the stage started; week 1 covers days 1–7.
+              An empty growspace keeps the light off.
+            </p>`
+          : nothing}
+        ${problem ? html`<p role="alert">${problem}</p>` : nothing}
+      </fieldset>
+    `;
+  }
+
   private _renderEdit(edit: SupplementalLightEdit) {
     const { light, original, saving } = edit;
     const windows = light.windows;
@@ -373,6 +478,8 @@ export class SupplementalLightsEditor extends LitElement {
         ({ offset_minutes }) => Number.isInteger(offset_minutes) && Math.abs(offset_minutes) <= 1440
       )
     );
+    const requirementValid =
+      !light.stage_requirement || !stageRequirementProblem(light.stage_requirement);
     return html`
       <div class="edit" aria-busy=${saving}>
         <gm-entity-picker
@@ -426,6 +533,7 @@ export class SupplementalLightsEditor extends LitElement {
         >
           Add window
         </button>
+        ${this._renderRequirement(light.stage_requirement, saving)}
         ${edit.error ? html`<p role="alert">${edit.error}</p>` : nothing}
         ${edit.release
           ? html`<div class="release">
@@ -455,7 +563,7 @@ export class SupplementalLightsEditor extends LitElement {
               <button
                 class="md3-button filled"
                 type="button"
-                ?disabled=${saving || !light.entity_id || !offsetsValid}
+                ?disabled=${saving || !light.entity_id || !offsetsValid || !requirementValid}
                 @click=${() => this._save(false)}
               >
                 Save Supplemental Light
@@ -520,6 +628,11 @@ export class SupplementalLightsEditor extends LitElement {
                             ? html`<p>
                                 ${active ? 'Current window' : 'Next window'} ·
                                 ${window.start}–${window.end}
+                              </p>`
+                            : nothing}
+                          ${light.stage_requirement
+                            ? html`<p class="secondary">
+                                Requires ${describeStageRequirement(light.stage_requirement)}
                               </p>`
                             : nothing}
                           ${reason ? html`<p class="secondary">${reason}</p>` : nothing}

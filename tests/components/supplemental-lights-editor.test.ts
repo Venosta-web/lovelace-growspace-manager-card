@@ -79,6 +79,102 @@ function button(editor: SupplementalLightsEditor, label: string) {
 }
 
 describe('Supplemental Lights editor', () => {
+  it('gates a light on a stage and inclusive age bounds', async () => {
+    const { editor } = await mount();
+    button(editor, 'Edit').click();
+    await vi.waitFor(() => expect(editor.edit).toBeDefined());
+    const root = editor.shadowRoot!;
+    const stage = root.querySelector<HTMLSelectElement>('select[name="stage-requirement"]')!;
+    stage.value = 'flower';
+    stage.dispatchEvent(new Event('change'));
+    await vi.waitFor(() =>
+      expect(root.querySelector('select[name="stage-age-unit"]')).not.toBeNull()
+    );
+    expect(root.textContent).toContain(
+      'Day 0 is the day the stage started; week 1 covers days 1–7.'
+    );
+
+    const unit = root.querySelector<HTMLSelectElement>('select[name="stage-age-unit"]')!;
+    unit.value = 'weeks';
+    unit.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(editor.edit?.light.stage_requirement?.unit).toBe('weeks'));
+    const age = async (name: string, value: string) => {
+      const input = root.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await vi.waitFor(() =>
+        expect(
+          editor.edit?.light.stage_requirement?.[name === 'stage-min-age' ? 'min_age' : 'max_age']
+        ).toBe(Number(value))
+      );
+    };
+    await age('stage-min-age', '6');
+    await age('stage-max-age', '2');
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain('The minimum stage age must not exceed the maximum.')
+    );
+    expect(button(editor, 'Save Supplemental Light').disabled).toBe(true);
+
+    await age('stage-min-age', '2');
+    await vi.waitFor(() => expect(button(editor, 'Save Supplemental Light').disabled).toBe(false));
+    vi.mocked(saveSupplementalLight).mockResolvedValue({ release_required: null });
+    button(editor, 'Save Supplemental Light').click();
+    expect(saveSupplementalLight).toHaveBeenCalledWith(
+      'tent',
+      'switch.side',
+      {
+        ...schedule.lights[0].light,
+        stage_requirement: { stage: 'flower', unit: 'weeks', min_age: 2, max_age: 2 },
+      },
+      false
+    );
+  });
+
+  it('shows the requirement and why the light is not eligible', async () => {
+    const light = schedule.lights[0];
+    vi.mocked(getSupplementalLights).mockResolvedValue({
+      ...schedule,
+      lights: [
+        {
+          ...light,
+          light: {
+            ...light.light,
+            stage_requirement: { stage: 'flower', unit: 'days', min_age: 7, max_age: 21 },
+          },
+          active: false,
+          state: 'off',
+          reason: 'Plant at row 1, col 3 is on flower day 6; this light requires flower days 7–21.',
+        },
+      ],
+    });
+    const dialog = document.createElement('config-dialog');
+    dialog.hass = {
+      states: {},
+      services: {},
+      user: { is_admin: true },
+    } as unknown as HomeAssistant;
+    dialog.growspaceId = 'tent';
+    dialog.devices = [createGrowspaceDevice({ deviceId: 'tent', name: 'Tent' })];
+    dialog.growspaceOptions = { tent: 'Tent' };
+    dialog.initialTab = ConfigTab.GROWLIGHT;
+    dialog.open = true;
+    document.body.append(dialog);
+    await dialog.updateComplete;
+    const editor = dialog.shadowRoot!.querySelector('supplemental-lights-editor')!;
+    await vi.waitFor(() => expect(editor.shadowRoot?.textContent).toContain('Reported off'));
+    const text = editor.shadowRoot!.textContent!;
+    expect(text).toContain('Requires flower days 7–21');
+    expect(text).toContain('Plant at row 1, col 3 is on flower day 6');
+    expect(text).toMatch(/Next window ·\s+21:00–07:00/);
+
+    button(editor, 'Edit').click();
+    await vi.waitFor(() =>
+      expect(
+        editor.shadowRoot!.querySelector<HTMLInputElement>('input[name="stage-min-age"]')?.value
+      ).toBe('7')
+    );
+  });
+
   it("never offers Growspace Manager's own switches as an output", async () => {
     const state = (entity_id: string) => ({
       entity_id,
