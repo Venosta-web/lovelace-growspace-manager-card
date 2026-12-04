@@ -606,7 +606,15 @@ export class SupplementalLightsEditor extends LitElement {
               ${this.schedule.lights.length
                 ? html`<ul class="light-list">
                     ${this.schedule.lights.map(
-                      ({ light, state, active, window, reason, warnings }) => html`
+                      ({
+                        light,
+                        state,
+                        active,
+                        in_window: inWindow,
+                        window,
+                        reason,
+                        warnings,
+                      }) => html`
                         <li class="light-row">
                           <div class="light-heading">
                             <strong>${light.entity_id}</strong>
@@ -627,8 +635,10 @@ export class SupplementalLightsEditor extends LitElement {
                           </div>
                           ${window && light.enabled
                             ? html`<p>
-                                ${active ? 'Current window' : 'Next window'} ·
-                                ${window.start}–${window.end}
+                                ${active || inWindow ? 'Current window' : 'Next window'} ·
+                                ${window.start}–${window.end}${!active && inWindow
+                                  ? ' · held off'
+                                  : ''}
                               </p>`
                             : nothing}
                           ${light.stage_requirement

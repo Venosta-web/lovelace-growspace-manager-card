@@ -38,6 +38,8 @@ const scheduleSchema = z.object({
       light: lightSchema,
       state: z.string(),
       active: z.boolean(),
+      // Inside a window but held off; absent from a backend before #961.
+      in_window: z.boolean().optional(),
       window: z.object({ start: z.string(), end: z.string() }).nullable(),
       reason: z.string().nullable(),
       warnings: z.array(z.string()),

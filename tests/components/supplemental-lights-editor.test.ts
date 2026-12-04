@@ -142,6 +142,7 @@ describe('Supplemental Lights editor', () => {
             stage_requirement: { stage: 'flower', unit: 'days', min_age: 7, max_age: 21 },
           },
           active: false,
+          in_window: true,
           state: 'off',
           reason: 'Plant at row 1, col 3 is on flower day 6; this light requires flower days 7–21.',
         },
@@ -165,7 +166,8 @@ describe('Supplemental Lights editor', () => {
     const text = editor.shadowRoot!.textContent!;
     expect(text).toContain('Requires flower days 7–21');
     expect(text).toContain('Plant at row 1, col 3 is on flower day 6');
-    expect(text).toMatch(/Next window ·\s+21:00–07:00/);
+    expect(text).toMatch(/Current window ·\s+21:00–07:00 · held off/);
+    expect(text).not.toContain('Next window');
 
     button(editor, 'Edit').click();
     await vi.waitFor(() =>
