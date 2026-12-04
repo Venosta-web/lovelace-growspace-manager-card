@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   getSupplementalLights,
+  saveExternalMainLightSchedule,
   saveSupplementalLight,
   type SupplementalLightSchedule,
 } from '../../src/slices/growspace/supplemental-lights';
@@ -14,6 +15,7 @@ vi.mock('../../src/slices/growspace/supplemental-lights', async (importOriginal)
   ...(await importOriginal<typeof import('../../src/slices/growspace/supplemental-lights')>()),
   getSupplementalLights: vi.fn(),
   saveSupplementalLight: vi.fn(),
+  saveExternalMainLightSchedule: vi.fn(),
 }));
 
 const schedule: SupplementalLightSchedule = {
@@ -44,8 +46,11 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-async function mount(hass: Partial<HomeAssistant> & { entities?: unknown } = {}) {
-  vi.mocked(getSupplementalLights).mockResolvedValue(schedule);
+async function mount(
+  hass: Partial<HomeAssistant> & { entities?: unknown } = {},
+  status: SupplementalLightSchedule = schedule
+) {
+  vi.mocked(getSupplementalLights).mockResolvedValue(status);
   const dialog = document.createElement('config-dialog');
   dialog.hass = {
     states: {},
@@ -151,5 +156,103 @@ describe('Supplemental Lights editor', () => {
     await dialog.updateComplete;
     expect(dialog.currentTab).toBe(ConfigTab.GROWLIGHT);
     expect(dialog.shadowRoot?.textContent).toMatch(/Discard your unsaved changes/i);
+  });
+
+  describe('planned times of an externally timed main light', () => {
+    const timed: SupplementalLightSchedule = {
+      ...schedule,
+      main_light_managed: false,
+      external_main_light_schedule: { lights_on_time: '20:00', lights_off_time: '08:00' },
+    };
+
+    function timeInput(editor: SupplementalLightsEditor, label: string) {
+      const match = [...editor.shadowRoot!.querySelectorAll('label')].find((item) =>
+        item.textContent?.includes(label)
+      );
+      const input = match?.querySelector('input');
+      if (!input) throw new Error(`Missing input ${label}`);
+      return input;
+    }
+
+    function setTime(input: HTMLInputElement, value: string) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    }
+
+    it('shows the saved plan as a cycle crossing midnight and saves an edit', async () => {
+      const { editor } = await mount({}, timed);
+      expect(editor.shadowRoot?.textContent).toMatch(
+        /Planned main-light cycle · 20:00–08:00 next day/
+      );
+      button(editor, 'Edit planned times').click();
+      await vi.waitFor(() => expect(editor.externalScheduleEdit).toBeDefined());
+      setTime(timeInput(editor, 'Planned main lights-on'), '19:30');
+      await vi.waitFor(() =>
+        expect(editor.externalScheduleEdit?.schedule.lights_on_time).toBe('19:30')
+      );
+      setTime(timeInput(editor, 'Planned main lights-off'), '07:30');
+      await vi.waitFor(() =>
+        expect(editor.externalScheduleEdit?.schedule).toEqual({
+          lights_on_time: '19:30',
+          lights_off_time: '07:30',
+        })
+      );
+      expect(editor.shadowRoot?.textContent).toContain('19:30–07:30 next day');
+      vi.mocked(saveExternalMainLightSchedule).mockResolvedValue(null);
+      button(editor, 'Save planned times').click();
+      expect(saveExternalMainLightSchedule).toHaveBeenCalledExactlyOnceWith('tent', {
+        lights_on_time: '19:30',
+        lights_off_time: '07:30',
+      });
+      await vi.waitFor(() => expect(editor.externalScheduleEdit).toBeUndefined());
+      expect(getSupplementalLights).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses equal times before saving and can clear the plan', async () => {
+      const { editor } = await mount({}, timed);
+      button(editor, 'Edit planned times').click();
+      await vi.waitFor(() => expect(editor.externalScheduleEdit).toBeDefined());
+      setTime(timeInput(editor, 'Planned main lights-off'), '20:00');
+      await vi.waitFor(() =>
+        expect(editor.shadowRoot?.textContent).toContain('Lights-off must differ from lights-on.')
+      );
+      expect(button(editor, 'Save planned times').disabled).toBe(true);
+      vi.mocked(saveExternalMainLightSchedule).mockResolvedValue(null);
+      button(editor, 'Clear planned times').click();
+      expect(saveExternalMainLightSchedule).toHaveBeenCalledExactlyOnceWith('tent', null);
+    });
+
+    it('holds unsaved planned times when the grower requests another tab', async () => {
+      const { dialog, editor } = await mount({}, timed);
+      button(editor, 'Edit planned times').click();
+      await vi.waitFor(() => expect(editor.externalScheduleEdit).toBeDefined());
+      dialog.shadowRoot!.querySelector<HTMLButtonElement>('[data-tab="sensors"]')!.click();
+      await dialog.updateComplete;
+      expect(dialog.currentTab).toBe(ConfigTab.GROWLIGHT);
+      expect(dialog.shadowRoot?.textContent).toMatch(/Discard your unsaved changes/i);
+    });
+
+    it('keeps the edit open with the reason when the save is refused', async () => {
+      const { editor } = await mount({}, { ...timed, external_main_light_schedule: null });
+      button(editor, 'Set planned times').click();
+      await vi.waitFor(() => expect(editor.externalScheduleEdit).toBeDefined());
+      vi.mocked(saveExternalMainLightSchedule).mockRejectedValue(new Error('Disk full'));
+      button(editor, 'Save planned times').click();
+      await vi.waitFor(() => expect(editor.shadowRoot?.textContent).toContain('Disk full'));
+      expect(editor.externalScheduleEdit?.saving).toBeFalsy();
+    });
+
+    it('says the managed schedule supplies the anchors when it controls the main light', async () => {
+      const { editor } = await mount({}, { ...timed, main_light_managed: true });
+      expect(editor.shadowRoot?.textContent).toMatch(
+        /Windows follow the managed main-light\s+schedule\./
+      );
+      expect(editor.shadowRoot?.textContent).toContain('kept for when');
+      expect(
+        [...editor.shadowRoot!.querySelectorAll('button')].some((item) =>
+          item.textContent?.includes('planned times')
+        )
+      ).toBe(false);
+    });
   });
 });
