@@ -3011,16 +3011,51 @@ describe('IrrigationDialog – Irrigation Zone scope', () => {
     expect(sliceTurnOnZoneReplay).toHaveBeenCalledWith('gs1', 'right', 7);
   });
 
+  /** A completed shot charged today, in the attempt read's wire form. */
+  const shot = (attemptId: string, zoneId: string, liters: number, hhmm: string) => {
+    const at = (s: string) => `2026-12-04T${hhmm}:${s}+01:00`;
+    return {
+      attempt_id: attemptId,
+      growspace_id: 'gs1',
+      zone_id: zoneId,
+      output: 'switch.pump',
+      trigger: 'steering',
+      trigger_evidence: {},
+      planned_s: 60,
+      flow_rate_ml_per_sec: 25,
+      requested_at: at('00'),
+      due_at: null,
+      on_commanded_at: at('00'),
+      on_confirmed_at: at('01'),
+      off_commanded_at: at('59'),
+      off_confirmed_at: at('59'),
+      charge_date: '2026-12-04',
+      state: 'closed',
+      outcome: 'completed',
+      reason: null,
+      abort_cause: null,
+      charged_l: liters,
+      estimated_l: liters,
+      evidence: 'estimated',
+      metered_l: null,
+      meter: null,
+      supply_metered_l: null,
+      supply_meter: null,
+      departure: null,
+      not_delivered_window: null,
+      suppressed_count: 0,
+      last_requested_at: null,
+      ended_at: null,
+      valves: [],
+    } satisfies DeliveryAttemptsDay['attempts'][number];
+  };
   describe('Whole tent', () => {
     const DAY: DeliveryAttemptsDay = {
       growspace_id: 'gs1',
       date: '2026-12-04',
       starts_at: '2026-12-04T00:00:00+01:00',
       ends_at: '2026-12-05T00:00:00+01:00',
-      attempts: [
-        { attempt_id: 'a1', zone_id: 'left', charge_date: '2026-12-04', charged_l: 1.5 },
-        { attempt_id: 'a2', zone_id: 'right', charge_date: '2026-12-04', charged_l: 0.5 },
-      ] as DeliveryAttemptsDay['attempts'],
+      attempts: [shot('a1', 'left', 1.5, '06:00'), shot('a2', 'right', 0.5, '07:00')],
       calibration: { zones: [] },
     };
 
@@ -3102,6 +3137,95 @@ describe('IrrigationDialog – Irrigation Zone scope', () => {
       const el = await mountZones([zoneOf('left', '')]);
       expect(await wholeTent(el)).toBeNull();
       expect(sliceFetchDeliveryAttemptsDay).not.toHaveBeenCalled();
+    });
+
+    it('reads the day again when the supply opens or queues a zone', async () => {
+      const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right')]);
+      expect(sliceFetchDeliveryAttemptsDay).toHaveBeenCalledTimes(1);
+      el.device = {
+        ...el.device!,
+        irrigationSupply: {
+          open_zone_id: 'left',
+          claims: [{ zone_id: 'right', due_at: '2026-12-04T09:10:00+01:00', source: 'steering' }],
+        },
+      };
+      await el.updateComplete;
+      expect(sliceFetchDeliveryAttemptsDay).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('day timeline', () => {
+    const DAY = {
+      growspace_id: 'gs1',
+      date: '2026-12-04',
+      starts_at: '2026-12-04T00:00:00+01:00',
+      ends_at: '2026-12-05T00:00:00+01:00',
+      attempts: [] as DeliveryAttemptsDay['attempts'],
+      calibration: { zones: [] },
+    } satisfies DeliveryAttemptsDay;
+
+    async function timelineRoot(el: IrrigationDialog) {
+      const timeline = (await overviewRoot(el)).querySelector(
+        'irrigation-day-timeline'
+      ) as LitElement | null;
+      await timeline?.updateComplete;
+      return timeline?.shadowRoot ?? null;
+    }
+
+    const dayOf = (...attempts: DeliveryAttemptsDay['attempts']): DeliveryAttemptsDay => ({
+      ...DAY,
+      attempts,
+    });
+
+    beforeEach(() => {
+      vi.mocked(sliceFetchDeliveryAttemptsDay)
+        .mockReset()
+        .mockResolvedValue(
+          dayOf(shot('a1', 'left', 1.5, '06:00'), shot('a2', 'right', 0.5, '07:00'))
+        );
+    });
+
+    it('draws a lane per zone and the cap lane on Whole tent, saying who spent the cap', async () => {
+      const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right')]);
+      await vi.waitFor(async () => {
+        const root = (await timelineRoot(el))!;
+        expect(
+          [...root.querySelectorAll('[data-lane]')].map((l) => l.getAttribute('data-lane'))
+        ).toEqual(['left', 'right', 'cap']);
+        expect(normalize(root.querySelector('[data-timeline="caption"]')?.textContent)).toBe(
+          'Cap so far: Left 1.5 L · Right 0.5 L'
+        );
+      });
+    });
+
+    it('details the attempt a mark selects, and clears it on another scope', async () => {
+      const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right')]);
+      await vi.waitFor(async () =>
+        expect((await timelineRoot(el))!.querySelector('[data-mark="a2"]')).not.toBeNull()
+      );
+      (await timelineRoot(el))!.querySelector<HTMLButtonElement>('[data-mark="a2"]')!.click();
+      await el.updateComplete;
+      const caption = async () =>
+        normalize(
+          (await timelineRoot(el))!.querySelector('[data-timeline="caption"]')?.textContent
+        );
+      // The time is the runner's local clock; the zone and kind are not.
+      expect(await caption()).toMatch(/^Right · .+ · steering shot · Delivered/);
+      expect(await caption()).toContain('Planned 60 s at 25 mL/s (1.5 L)');
+
+      (await scopeControl(el))!.shadowRoot!.querySelectorAll('button')[2].click();
+      await el.updateComplete;
+      const root = (await timelineRoot(el))!;
+      expect(
+        [...root.querySelectorAll('[data-lane]')].map((l) => l.getAttribute('data-lane'))
+      ).toEqual(['right', 'cap']);
+      expect(await caption()).toBe('Cap so far: Left 1.5 L · Right 0.5 L');
+      expect(root.querySelectorAll('[data-shot]')).toHaveLength(1);
+    });
+
+    it('is absent with a single zone', async () => {
+      const el = await mountZones([zoneOf('left', '')]);
+      expect(await timelineRoot(el)).toBeNull();
     });
   });
 
