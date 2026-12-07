@@ -3209,7 +3209,8 @@ describe('IrrigationDialog – Irrigation Zone scope', () => {
         normalize(
           (await timelineRoot(el))!.querySelector('[data-timeline="caption"]')?.textContent
         );
-      expect(await caption()).toContain('Right · 07:');
+      // The time is the runner's local clock; the zone and kind are not.
+      expect(await caption()).toMatch(/^Right · .+ · steering shot · Delivered/);
       expect(await caption()).toContain('Planned 60 s at 25 mL/s (1.5 L)');
 
       (await scopeControl(el))!.shadowRoot!.querySelectorAll('button')[2].click();
