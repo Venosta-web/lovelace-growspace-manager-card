@@ -11,6 +11,7 @@ vi.mock('../../../src/slices/growspace', () => ({
   fetchRawCollection: vi.fn().mockResolvedValue({
     'gs-1': { identity: { growspace_id: 'gs-1', name: 'Tent A', type: 'flower' } },
   }),
+  fetchGrowspacePayload: vi.fn(),
 }));
 
 vi.mock('../../../src/services/hydrate', () => ({

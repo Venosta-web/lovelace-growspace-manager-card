@@ -6,6 +6,7 @@ import { GrowspaceAdapter } from '../../adapters/growspace-adapter';
 import { devices$, patchDeviceEnvironmentAttributes, patchDeviceSetup } from '../grid';
 import {
   GrowspaceAPICollectionSchema,
+  GrowspaceAPIResponseSchema,
   type CirculationFanConfig,
   type SetupModules,
 } from './schema';
@@ -248,6 +249,27 @@ export async function fetchGrowspaceData(): Promise<void> {
 
 export async function fetchRawCollection(): Promise<Record<string, GrowspaceAPIResponse>> {
   return hassCall('growspace_manager/get_data', {}, GrowspaceAPICollectionSchema);
+}
+
+/**
+ * One growspace's payload — the same shape as an entry of the collection, for
+ * keeping a cached collection current without fetching every growspace.
+ *
+ * Throws when the answer names no growspace. The backend answers `{}` for one
+ * it no longer has, and the schema's defaults would parse that into an
+ * anonymous growspace rather than refuse it; the caller then falls back to the
+ * whole collection, which is the only answer that can say what was removed.
+ */
+export async function fetchGrowspacePayload(growspaceId: string): Promise<GrowspaceAPIResponse> {
+  const payload = await hassCall(
+    'growspace_manager/get_data',
+    { growspace_id: growspaceId },
+    GrowspaceAPIResponseSchema
+  );
+  if (!payload.identity?.growspace_id) {
+    throw new Error(`Growspace ${growspaceId} is not in the backend's answer`);
+  }
+  return payload;
 }
 
 /**

@@ -3,7 +3,7 @@ import type { HomeAssistant } from 'custom-card-helpers';
 import type { GridSliceRef } from '../slices/grid';
 import { devices$ } from '../slices/grid';
 import type { GrowspaceManagerCardConfig } from '../lib/types/config';
-import { fetchRawCollection } from '../slices/growspace';
+import { fetchGrowspacePayload, fetchRawCollection } from '../slices/growspace';
 import { hydrate } from '../services/hydrate';
 import { setIsLoading } from '../slices/ui';
 import { setHass } from '../services/hass-call';
@@ -19,18 +19,84 @@ function entityRegistryOf(hass: HomeAssistant | undefined): EntityRegistry | und
   return (hass as unknown as { entities?: EntityRegistry } | undefined)?.entities;
 }
 
+/** The whole collection, or the collection keys of the growspaces to refetch. */
+type FetchScope = 'all' | Set<string>;
+
+function mergeScopes(a: FetchScope | null, b: FetchScope): FetchScope {
+  if (a === 'all' || b === 'all') return 'all';
+  return new Set([...(a ?? []), ...b]);
+}
+
+interface Deferred {
+  promise: Promise<void>;
+  resolve: () => void;
+  reject: (error: unknown) => void;
+}
+
+/** `Promise.withResolvers`, which the ES2021 target does not have. */
+function deferred(): Deferred {
+  const done = {} as Deferred;
+  done.promise = new Promise<void>((resolve, reject) => {
+    done.resolve = resolve;
+    done.reject = reject;
+  });
+  return done;
+}
+
+interface PendingFetch {
+  scope: FetchScope;
+  done: Deferred;
+}
+
+/** Each growspace's overview sensor, the entity that carries its payload. */
+function overviewEntitiesOf(collection: Record<string, GrowspaceAPIResponse>): Map<string, string> {
+  const entities = new Map<string, string>();
+  for (const [key, growspace] of Object.entries(collection)) {
+    const id = growspace.identity?.overview_entity_id;
+    if (id) entities.set(id, key);
+  }
+  return entities;
+}
+
+function anyChanged(ids: Set<string>, before: HomeAssistant, after: HomeAssistant): boolean {
+  for (const id of ids) if (after.states[id] !== before.states[id]) return true;
+  return false;
+}
+
+function movedGrowspaces(
+  entities: Map<string, string>,
+  before: HomeAssistant,
+  after: HomeAssistant
+): Set<string> {
+  const moved = new Set<string>();
+  for (const [id, key] of entities) if (after.states[id] !== before.states[id]) moved.add(key);
+  return moved;
+}
+
 /**
  * Bootstrap controller — ADR-0022.
  *
  * Per-card Lit ReactiveController that owns hydration lifecycle:
- *   - in-flight fetch guard (_isFetching)
+ *   - in-flight fetch guard (_draining), which queues rather than drops
  *   - watched-entity optimization (_watchedEntities)
  *   - default-growspace auto-select (_defaultApplied)
  *   - loading flag (isLoading$ store atom — cards gate their spinner on it)
  *
- * Two updateHass() paths:
+ * Three updateHass() paths:
  *   1. No collection cached → fetchRawCollection() → hydrate → cache collection
- *   2. Collection cached, watched entity changed → hydrate(_lastCollection, hass.states)
+ *   2. A growspace's overview sensor changed → refetch that growspace's payload
+ *      into the cached collection → hydrate
+ *   3. Otherwise, a watched entity changed → hydrate(_lastCollection, hass.states)
+ *
+ * Path 2 is what keeps the payload live. The overview sensor's attributes are
+ * the growspace payload, so the backend writes it whenever that payload moves
+ * on, and a new state object for it means that growspace's cached payload is
+ * stale. Fields that live only in the payload — the shared supply, today's
+ * cycles and litres — cannot be recovered by re-hydrating the cache against
+ * `hass.states`; without the refetch they stayed at whatever the page loaded
+ * with. Only the growspaces that moved are fetched: the sensors tick every
+ * coordinator update, and the whole collection is twenty times one payload on
+ * an instance with twenty growspaces.
  */
 export class BootstrapController implements ReactiveController {
   private _host: ReactiveControllerHost;
@@ -38,9 +104,14 @@ export class BootstrapController implements ReactiveController {
   private _config: GrowspaceManagerCardConfig;
 
   private _lastHassRef: HomeAssistant | undefined;
-  private _isFetching = false;
   private _lastCollection: Record<string, GrowspaceAPIResponse> | null = null;
   private _watchedEntities = new Set<string>();
+  /** Each growspace's overview sensor → its key in the collection. */
+  private _overviewEntities = new Map<string, string>();
+  /** What the drain loop fetches next, and whoever is waiting for it. */
+  private _pending: PendingFetch | null = null;
+  /** The drain loop while it runs: the in-flight guard of ADR-0022. */
+  private _draining: Promise<void> | null = null;
   private _defaultApplied = false;
 
   constructor(
@@ -69,24 +140,13 @@ export class BootstrapController implements ReactiveController {
     }
   }
 
+  /**
+   * Fetch the whole collection and hydrate it. Resolves once a fetch that began
+   * after this call has landed, and rejects if that fetch failed: a mutation
+   * awaits it and then acts on what it reads back.
+   */
   async refresh(): Promise<void> {
-    if (this._isFetching) return;
-    this._isFetching = true;
-    if (devices$.get().length === 0) {
-      setIsLoading(true);
-      this._host.requestUpdate();
-    }
-    try {
-      const collection = await fetchRawCollection();
-      this._lastCollection = collection;
-      const hassStates = this._lastHassRef?.states ?? {};
-      this._watchedEntities = hydrate(collection, hassStates, entityRegistryOf(this._lastHassRef));
-      this._autoSelect();
-    } finally {
-      this._isFetching = false;
-      setIsLoading(false);
-      this._host.requestUpdate();
-    }
+    await this._sync('all');
   }
 
   async updateHass(hass: HomeAssistant): Promise<void> {
@@ -110,27 +170,99 @@ export class BootstrapController implements ReactiveController {
       detectLabelTemplateSupport()
     );
 
+    const previous = this._lastHassRef;
+    this._lastHassRef = hass;
+
     if (!this._lastCollection) {
-      this._lastHassRef = hass;
-      await this.refresh();
+      // A bootstrap fetch already under way answers for this update too: the
+      // loop hydrates against the newest states when it lands.
+      await (this._draining ?? this.refresh());
       return;
     }
 
-    if (this._watchedEntities.size > 0 && this._lastHassRef) {
-      let changed = false;
-      for (const entityId of this._watchedEntities) {
-        if (hass.states[entityId] !== this._lastHassRef.states[entityId]) {
-          changed = true;
-          break;
-        }
+    if (previous) {
+      const moved = movedGrowspaces(this._overviewEntities, previous, hass);
+      if (moved.size > 0) {
+        // Nobody awaits updateHass, so a failed tick is reported rather than
+        // thrown; the next overview update asks again.
+        await this._sync(moved).catch((error: unknown) =>
+          console.warn('Growspace Manager: could not refresh growspace data', error)
+        );
+        return;
       }
-      this._lastHassRef = hass;
-      if (!changed) return;
-    } else {
-      this._lastHassRef = hass;
+      if (this._watchedEntities.size > 0 && !anyChanged(this._watchedEntities, previous, hass)) {
+        return;
+      }
     }
 
-    this._watchedEntities = hydrate(this._lastCollection, hass.states, entityRegistryOf(hass));
+    this._hydrate(this._lastCollection);
+  }
+
+  /**
+   * Queue `scope` and settle once it has been fetched. One loop drains the
+   * queue: a request that arrives while a fetch is in flight is served by the
+   * loop's next pass, never by the fetch already under way, which may have
+   * been answered before it.
+   */
+  private _sync(scope: FetchScope): Promise<void> {
+    const request: PendingFetch = this._pending ?? {
+      scope,
+      done: deferred(),
+    };
+    request.scope = mergeScopes(this._pending?.scope ?? null, scope);
+    this._pending = request;
+    this._draining ??= this._drain();
+    return request.done.promise;
+  }
+
+  private async _drain(): Promise<void> {
+    if (devices$.get().length === 0) {
+      setIsLoading(true);
+      this._host.requestUpdate();
+    }
+    try {
+      while (this._pending) {
+        const request = this._pending;
+        this._pending = null;
+        try {
+          this._hydrate(await this._fetch(request.scope));
+          request.done.resolve();
+        } catch (error) {
+          request.done.reject(error);
+        }
+      }
+    } finally {
+      this._draining = null;
+      setIsLoading(false);
+      this._host.requestUpdate();
+    }
+  }
+
+  private async _fetch(scope: FetchScope): Promise<Record<string, GrowspaceAPIResponse>> {
+    const cached = this._lastCollection;
+    if (scope === 'all' || !cached) return fetchRawCollection();
+    try {
+      const keys = [...scope];
+      const payloads = await Promise.all(keys.map((key) => fetchGrowspacePayload(key)));
+      const patched = { ...cached };
+      keys.forEach((key, i) => (patched[key] = payloads[i]));
+      return patched;
+    } catch (error) {
+      // A growspace removed since the collection was fetched, or one read that
+      // failed: only the whole collection can say which.
+      console.warn('Growspace Manager: refetching every growspace', error);
+      return fetchRawCollection();
+    }
+  }
+
+  private _hydrate(collection: Record<string, GrowspaceAPIResponse>): void {
+    this._lastCollection = collection;
+    this._overviewEntities = overviewEntitiesOf(collection);
+    this._watchedEntities = hydrate(
+      collection,
+      this._lastHassRef?.states ?? {},
+      entityRegistryOf(this._lastHassRef)
+    );
     this._autoSelect();
   }
 
