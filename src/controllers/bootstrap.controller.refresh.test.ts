@@ -198,6 +198,7 @@ test('hass updates during the bootstrap fetch do not fetch the collection again'
 
   const bootstrap = ctrl.updateHass(initial());
   const latest = { [TENT]: tent, [VEG]: veg, [SENSOR]: entity(SENSOR, '23') };
+  await vi.waitFor(() => expect(fetchAllMock).toHaveBeenCalledTimes(1));
   const later = ctrl.updateHass(hass(latest));
   release(tentAndVeg());
   await Promise.all([bootstrap, later]);
@@ -237,4 +238,36 @@ test('a refresh that fails still rejects for the caller that awaits it', async (
   await ctrl.updateHass(initial());
 
   await expect(ctrl.refresh()).rejects.toThrow('offline');
+});
+
+/**
+ * Each card has its own controller, and HA hands every card the same `hass` in
+ * one pass. The cards share one fetch per moved growspace, not one each.
+ */
+test('cards given the same overview update share one fetch', async () => {
+  fetchAllMock.mockResolvedValueOnce(tentAndVeg());
+  fetchOneMock.mockResolvedValueOnce(payload('tent', TENT, 'a'));
+  const cards = [controller(), controller(), controller()];
+  const first = initial();
+  await Promise.all(cards.map((card) => card.updateHass(first)));
+
+  const moved = tentMoved();
+  await Promise.all(cards.map((card) => card.updateHass(moved)));
+
+  expect(fetchAllMock).toHaveBeenCalledOnce();
+  expect(fetchOneMock).toHaveBeenCalledExactlyOnceWith('tent');
+  expect(hydrateMock).toHaveBeenLastCalledWith(tentAndVeg('a'), expect.anything(), undefined);
+});
+
+/** A stale signal reaches every card's store at once, and each asks for a refresh. */
+test('cards refreshing together share one fetch of the collection', async () => {
+  fetchAllMock.mockResolvedValueOnce(tentAndVeg()).mockResolvedValueOnce(tentAndVeg('e'));
+  const cards = [controller(), controller()];
+  const first = initial();
+  await Promise.all(cards.map((card) => card.updateHass(first)));
+
+  await Promise.all(cards.map((card) => card.refresh()));
+
+  expect(fetchAllMock).toHaveBeenCalledTimes(2);
+  expect(hydrateMock).toHaveBeenLastCalledWith(tentAndVeg('e'), expect.anything(), undefined);
 });

@@ -3,7 +3,11 @@ import type { HomeAssistant } from 'custom-card-helpers';
 import type { GridSliceRef } from '../slices/grid';
 import { devices$ } from '../slices/grid';
 import type { GrowspaceManagerCardConfig } from '../lib/types/config';
-import { fetchGrowspacePayload, fetchRawCollection } from '../slices/growspace';
+import {
+  fetchGrowspaces,
+  mergeScopes,
+  type GrowspaceFetchScope as FetchScope,
+} from '../services/growspace-fetch';
 import { hydrate } from '../services/hydrate';
 import { setIsLoading } from '../slices/ui';
 import { setHass } from '../services/hass-call';
@@ -17,14 +21,6 @@ import type { GrowspaceAPIResponse } from '../types';
  */
 function entityRegistryOf(hass: HomeAssistant | undefined): EntityRegistry | undefined {
   return (hass as unknown as { entities?: EntityRegistry } | undefined)?.entities;
-}
-
-/** The whole collection, or the collection keys of the growspaces to refetch. */
-type FetchScope = 'all' | Set<string>;
-
-function mergeScopes(a: FetchScope | null, b: FetchScope): FetchScope {
-  if (a === 'all' || b === 'all') return 'all';
-  return new Set([...(a ?? []), ...b]);
 }
 
 interface Deferred {
@@ -240,18 +236,15 @@ export class BootstrapController implements ReactiveController {
 
   private async _fetch(scope: FetchScope): Promise<Record<string, GrowspaceAPIResponse>> {
     const cached = this._lastCollection;
-    if (scope === 'all' || !cached) return fetchRawCollection();
+    if (scope === 'all' || !cached) return (await fetchGrowspaces('all')).growspaces;
     try {
-      const keys = [...scope];
-      const payloads = await Promise.all(keys.map((key) => fetchGrowspacePayload(key)));
-      const patched = { ...cached };
-      keys.forEach((key, i) => (patched[key] = payloads[i]));
-      return patched;
+      const answer = await fetchGrowspaces(scope);
+      return answer.complete ? answer.growspaces : { ...cached, ...answer.growspaces };
     } catch (error) {
       // A growspace removed since the collection was fetched, or one read that
       // failed: only the whole collection can say which.
       console.warn('Growspace Manager: refetching every growspace', error);
-      return fetchRawCollection();
+      return (await fetchGrowspaces('all')).growspaces;
     }
   }
 

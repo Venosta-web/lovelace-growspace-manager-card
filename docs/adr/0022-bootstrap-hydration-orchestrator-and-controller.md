@@ -55,3 +55,11 @@ settles only once a fetch that began after it has landed — a mutation awaits i
 and then acts on what it reads back. Updates that arrive during the bootstrap
 fetch are answered by it. A failed tick is logged rather than thrown, since
 nobody awaits `updateHass`; the next tick asks again.
+
+Fetching is then shared across cards. Every card has its own controller, and
+they all ask at once — the same `hass` reaches every card in one pass, and a
+stale signal reaches every card's store together — so a dashboard of K cards
+cost K requests per tick. `services/growspace-fetch.ts` makes the requests of
+one task a single request, sent when the task ends: a request only ever joins a
+fetch that has not left yet, so the fetch answering it still began after it.
+Hydration stays per controller; the transport is page-wide.
