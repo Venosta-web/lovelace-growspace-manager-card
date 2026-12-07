@@ -1,26 +1,31 @@
 import { expect, test, vi, beforeEach } from 'vitest';
 
 import { BootstrapController } from './bootstrap.controller';
-import { fetchGrowspacePayload, fetchRawCollection } from '../slices/growspace';
+import { fetchRawCollection } from '../slices/growspace';
 import { hydrate } from '../services/hydrate';
 import type { GridSliceRef } from '../slices/grid';
 import type { GrowspaceManagerCardConfig } from '../lib/types/config';
 import type { GrowspaceAPIResponse } from '../types';
 
+// One growspace's payload comes over the hass-call seam; everything else that
+// goes through it here (the TC and label probes) is not under test.
+const { fetchOneMock } = vi.hoisted(() => ({
+  fetchOneMock: vi.fn<(id: string) => Promise<GrowspaceAPIResponse>>(),
+}));
 vi.mock('../services/hass-call', () => ({
-  hassCall: vi.fn().mockRejectedValue(new Error('not under test')),
+  hassCall: vi.fn((type: string, payload: { growspace_id?: string }) =>
+    type === 'growspace_manager/get_data' && payload.growspace_id
+      ? fetchOneMock(payload.growspace_id)
+      : Promise.reject(new Error('not under test'))
+  ),
   callService: vi.fn(),
   callFetch: vi.fn(),
   setHass: vi.fn(),
 }));
-vi.mock('../slices/growspace', () => ({
-  fetchRawCollection: vi.fn(),
-  fetchGrowspacePayload: vi.fn(),
-}));
+vi.mock('../slices/growspace', () => ({ fetchRawCollection: vi.fn() }));
 vi.mock('../services/hydrate', () => ({ hydrate: vi.fn() }));
 
 const fetchAllMock = vi.mocked(fetchRawCollection);
-const fetchOneMock = vi.mocked(fetchGrowspacePayload);
 const hydrateMock = vi.mocked(hydrate);
 
 const TENT = 'sensor.tent_overview';
@@ -242,32 +247,37 @@ test('a refresh that fails still rejects for the caller that awaits it', async (
 
 /**
  * Each card has its own controller, and HA hands every card the same `hass` in
- * one pass. The cards share one fetch per moved growspace, not one each.
+ * one pass. After the first collection — which each card fetches for itself,
+ * since it does not wait for the shared machinery to load — the cards share
+ * one fetch per moved growspace, not one each.
  */
 test('cards given the same overview update share one fetch', async () => {
-  fetchAllMock.mockResolvedValueOnce(tentAndVeg());
-  fetchOneMock.mockResolvedValueOnce(payload('tent', TENT, 'a'));
+  fetchAllMock.mockResolvedValue(tentAndVeg());
   const cards = [controller(), controller(), controller()];
   const first = initial();
   await Promise.all(cards.map((card) => card.updateHass(first)));
+  fetchAllMock.mockClear();
+  fetchOneMock.mockResolvedValueOnce(payload('tent', TENT, 'a'));
 
   const moved = tentMoved();
   await Promise.all(cards.map((card) => card.updateHass(moved)));
 
-  expect(fetchAllMock).toHaveBeenCalledOnce();
+  expect(fetchAllMock).not.toHaveBeenCalled();
   expect(fetchOneMock).toHaveBeenCalledExactlyOnceWith('tent');
   expect(hydrateMock).toHaveBeenLastCalledWith(tentAndVeg('a'), expect.anything(), undefined);
 });
 
 /** A stale signal reaches every card's store at once, and each asks for a refresh. */
 test('cards refreshing together share one fetch of the collection', async () => {
-  fetchAllMock.mockResolvedValueOnce(tentAndVeg()).mockResolvedValueOnce(tentAndVeg('e'));
+  fetchAllMock.mockResolvedValue(tentAndVeg());
   const cards = [controller(), controller()];
   const first = initial();
   await Promise.all(cards.map((card) => card.updateHass(first)));
+  fetchAllMock.mockClear();
+  fetchAllMock.mockResolvedValueOnce(tentAndVeg('e'));
 
   await Promise.all(cards.map((card) => card.refresh()));
 
-  expect(fetchAllMock).toHaveBeenCalledTimes(2);
+  expect(fetchAllMock).toHaveBeenCalledOnce();
   expect(hydrateMock).toHaveBeenLastCalledWith(tentAndVeg('e'), expect.anything(), undefined);
 });

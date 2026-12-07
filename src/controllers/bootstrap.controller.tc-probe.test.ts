@@ -15,10 +15,7 @@ vi.mock('../services/hass-call', () => ({
 
 // Hydration is not what this file is about, and letting it run would drag the
 // whole collection fetch in behind it.
-vi.mock('../slices/growspace', () => ({
-  fetchRawCollection: vi.fn().mockResolvedValue({}),
-  fetchGrowspacePayload: vi.fn(),
-}));
+vi.mock('../slices/growspace', () => ({ fetchRawCollection: vi.fn().mockResolvedValue({}) }));
 vi.mock('../services/hydrate', () => ({ hydrate: vi.fn(() => new Set<string>()) }));
 
 const hassCallMock = vi.mocked(hassCall);

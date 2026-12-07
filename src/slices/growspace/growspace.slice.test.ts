@@ -7,7 +7,6 @@ import {
   getGrowspaceDevices,
   fetchGrowspaceData,
   fetchGraduationDestinations,
-  fetchGrowspacePayload,
   addGrowspace,
   removeGrowspace,
   updateGrowspace,
@@ -514,30 +513,5 @@ describe('stampSetupPreset', () => {
     await expect(stampSetupPreset('gs1', 'drying_room')).rejects.toThrow('nope');
 
     expect(devices$.get()[0].setupPreset).toBe('living_soil');
-  });
-});
-
-describe('fetchGrowspacePayload', () => {
-  it('asks get_data for the one growspace and returns its payload', async () => {
-    const payload = { identity: { growspace_id: 'gs-1', name: 'Tent', type: 'normal' } };
-    vi.mocked(hassCallModule.hassCall).mockResolvedValueOnce(payload);
-
-    await expect(fetchGrowspacePayload('gs-1')).resolves.toBe(payload);
-    expect(hassCallModule.hassCall).toHaveBeenCalledWith(
-      'growspace_manager/get_data',
-      { growspace_id: 'gs-1' },
-      expect.anything()
-    );
-  });
-
-  // The backend answers `{}` for a growspace it no longer has, and the schema's
-  // identity default turns that into an anonymous growspace with an empty id.
-  it.each([
-    ['the parsed empty answer', { identity: { growspace_id: '', name: '', type: 'normal' } }],
-    ['an answer with no identity', {}],
-  ])('refuses %s', async (_, answer) => {
-    vi.mocked(hassCallModule.hassCall).mockResolvedValueOnce(answer);
-
-    await expect(fetchGrowspacePayload('gone')).rejects.toThrow('gone');
   });
 });

@@ -63,3 +63,11 @@ cost K requests per tick. `services/growspace-fetch.ts` makes the requests of
 one task a single request, sent when the task ends: a request only ever joins a
 fetch that has not left yet, so the fetch answering it still began after it.
 Hydration stays per controller; the transport is page-wide.
+
+All of this stays off the entry bundle. The controller fetches the first
+collection itself — it is on the way to a rendered card and does not wait for a
+chunk — and then lazy-loads a LiveSync from `services/growspace-fetch.ts`, which
+holds the queue, the batcher, the per-growspace fetch and the fallback. The
+first collection is therefore fetched per card, as before; sharing starts with
+the first update after it. The 122 eager bytes of hand-off raised the entry
+budget to 216,600 (`scripts/bundle-budget.json`).

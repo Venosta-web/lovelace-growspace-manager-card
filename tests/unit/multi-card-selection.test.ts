@@ -5,7 +5,6 @@ import type { GrowspaceManagerCardConfig } from '../../src/types';
 
 vi.mock('../../src/slices/growspace', () => ({
   fetchRawCollection: vi.fn(),
-  fetchGrowspacePayload: vi.fn(),
 }));
 
 vi.mock('../../src/services/hydrate', () => ({

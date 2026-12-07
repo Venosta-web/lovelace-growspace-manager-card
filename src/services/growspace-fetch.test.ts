@@ -1,16 +1,22 @@
-import { expect, test, vi, beforeEach } from 'vitest';
+import { describe, expect, it, test, vi, beforeEach } from 'vitest';
 
-import { fetchGrowspaces } from './growspace-fetch';
-import { fetchGrowspacePayload, fetchRawCollection } from '../slices/growspace';
+import { fetchGrowspacePayload, fetchGrowspaces, fetchLatest } from './growspace-fetch';
+import { hassCall } from './hass-call';
+import { fetchRawCollection } from '../slices/growspace';
 import type { GrowspaceAPIResponse } from '../types';
 
-vi.mock('../slices/growspace', () => ({
-  fetchRawCollection: vi.fn(),
-  fetchGrowspacePayload: vi.fn(),
+const { fetchOneMock } = vi.hoisted(() => ({
+  fetchOneMock: vi.fn<(id: string) => Promise<GrowspaceAPIResponse>>(),
 }));
 
+vi.mock('./hass-call', () => ({
+  hassCall: vi.fn((_type: string, payload: { growspace_id: string }) =>
+    fetchOneMock(payload.growspace_id)
+  ),
+}));
+vi.mock('../slices/growspace', () => ({ fetchRawCollection: vi.fn() }));
+
 const fetchAllMock = vi.mocked(fetchRawCollection);
-const fetchOneMock = vi.mocked(fetchGrowspacePayload);
 
 const payload = (id: string) =>
   ({ identity: { growspace_id: id, name: id } }) as unknown as GrowspaceAPIResponse;
@@ -83,4 +89,52 @@ test('a failed fetch rejects every request that shared it', async () => {
 
   expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
   await expect(fetchGrowspaces(new Set(['a']))).resolves.toBeDefined();
+});
+
+test('fetchLatest patches what moved into the cached collection', async () => {
+  const cached = { a: payload('old-a'), b: payload('b') };
+
+  await expect(fetchLatest(cached, new Set(['a']))).resolves.toEqual({
+    a: payload('a'),
+    b: payload('b'),
+  });
+});
+
+test('fetchLatest falls back to the whole collection when one read fails', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  fetchOneMock.mockRejectedValueOnce(new Error('growspace removed'));
+  fetchAllMock.mockResolvedValueOnce({ b: payload('b') });
+
+  await expect(fetchLatest({ a: payload('a') }, new Set(['a']))).resolves.toEqual({
+    b: payload('b'),
+  });
+  warn.mockRestore();
+});
+
+test('fetchLatest lets a failed whole-collection fetch reject', async () => {
+  fetchAllMock.mockRejectedValueOnce(new Error('offline'));
+
+  await expect(fetchLatest({}, 'all')).rejects.toThrow('offline');
+});
+
+describe('fetchGrowspacePayload', () => {
+  it('asks get_data for the one growspace', async () => {
+    await expect(fetchGrowspacePayload('gs-1')).resolves.toEqual(payload('gs-1'));
+    expect(hassCall).toHaveBeenCalledWith(
+      'growspace_manager/get_data',
+      { growspace_id: 'gs-1' },
+      expect.anything()
+    );
+  });
+
+  // The backend answers `{}` for a growspace it no longer has, and the schema's
+  // identity default turns that into an anonymous growspace with an empty id.
+  it.each([
+    ['the parsed empty answer', { identity: { growspace_id: '', name: '', type: 'normal' } }],
+    ['an answer with no identity', {}],
+  ])('refuses %s', async (_, answer) => {
+    fetchOneMock.mockResolvedValueOnce(answer as unknown as GrowspaceAPIResponse);
+
+    await expect(fetchGrowspacePayload('gone')).rejects.toThrow('gone');
+  });
 });
