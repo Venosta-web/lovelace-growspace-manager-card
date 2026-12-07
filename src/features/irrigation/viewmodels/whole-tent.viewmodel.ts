@@ -90,8 +90,9 @@ export interface WholeTentViewModel {
   zones: ZoneRow[];
 }
 
-const liters = (value: number): string => `${Number(value.toFixed(2))} L`;
-const cycles = (value: number): string => `${value} ${value === 1 ? 'cycle' : 'cycles'}`;
+/** A charge as the zone surfaces print it. */
+export const liters = (value: number): string => `${Number(value.toFixed(2))} L`;
+export const cycles = (value: number): string => `${value} ${value === 1 ? 'cycle' : 'cycles'}`;
 const percentOf = (value: number, scale: number): number =>
   Number(((value / scale) * 100).toFixed(2));
 
