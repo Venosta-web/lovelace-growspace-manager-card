@@ -29,3 +29,45 @@ Caching follows ADR-0005 unchanged: the Growspace slice's `fetchGrowspaceData` a
 - The `*API extends BaseAPI` classes and `base-api.ts` become deletable once the read gaps (`getIrrigationAnalytics`, `getStrainRecommendation`, the `getHistory*` family in `history-store`) move onto the seam.
 - The payload transform (`GrowspaceAdapter.transformGrowspace`) is **not** orphaned by the retirement — it lives in the adapter and survives; `GrowspaceAPI.getGrowspaceDevices` is a duplicate of it that dies with the class. The orchestrator calls the adapter directly.
 - The migration exposes a pre-existing duplication to reconcile: the device list is held in **two atoms** — `growspaceDevices$` (Growspace slice, written by the slice's `fetchGrowspaceData`) and `devices$` (Grid slice, written by `sync-service` via `setDevices`). Making the orchestrator the single writer is the moment to collapse these to one (or have it feed both during migration); this ADR does not mandate which atom wins, only that one writer owns the fan-out.
+
+## Amendment, 2026-12-07 — the payload stays live through each growspace's overview sensor
+
+As built, the controller fetched the collection once and from then on only
+re-hydrated that cached copy against `hass.states`. Everything that lives in the
+payload alone — the shared supply, today's cycles and litres — therefore stayed
+at whatever the page loaded with: the whole-tent Pump card (card#1036) read
+"Idle" through a running Supply Queue until the page was reloaded, and reopening
+the dialog did not help.
+
+The overview sensor is the signal. Its attributes are its growspace's payload,
+so the backend writes it whenever that payload moves on. A new state object for
+it now refetches **that growspace's** payload — `get_data` with `growspace_id`,
+which every backend since 1.0.0 accepts — and patches it into the cached
+collection before hydrating. One growspace rather than the collection, because
+the sensors tick with every coordinator update and on an instance with twenty
+growspaces the collection is twenty payloads. A growspace the backend no longer
+has answers `{}`, and that, like any failed read, falls back to the whole
+collection, the only answer that can say what was removed.
+
+The in-flight guard changes from dropping to queuing. A fetch that began before a
+request cannot stand in for it, so one loop drains the queue, and `refresh()`
+settles only once a fetch that began after it has landed — a mutation awaits it
+and then acts on what it reads back. Updates that arrive during the bootstrap
+fetch are answered by it. A failed tick is logged rather than thrown, since
+nobody awaits `updateHass`; the next tick asks again.
+
+Fetching is then shared across cards. Every card has its own controller, and
+they all ask at once — the same `hass` reaches every card in one pass, and a
+stale signal reaches every card's store together — so a dashboard of K cards
+cost K requests per tick. `services/growspace-fetch.ts` makes the requests of
+one task a single request, sent when the task ends: a request only ever joins a
+fetch that has not left yet, so the fetch answering it still began after it.
+Hydration stays per controller; the transport is page-wide.
+
+All of this stays off the entry bundle. The controller fetches the first
+collection itself — it is on the way to a rendered card and does not wait for a
+chunk — and then lazy-loads a LiveSync from `services/growspace-fetch.ts`, which
+holds the queue, the batcher, the per-growspace fetch and the fallback. The
+first collection is therefore fetched per card, as before; sharing starts with
+the first update after it. The 122 eager bytes of hand-off raised the entry
+budget to 216,600 (`scripts/bundle-budget.json`).

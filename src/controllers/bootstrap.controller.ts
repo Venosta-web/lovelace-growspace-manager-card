@@ -9,6 +9,7 @@ import { setIsLoading } from '../slices/ui';
 import { setHass } from '../services/hass-call';
 import type { EntityRegistry } from '../slices/device-state';
 import type { GrowspaceAPIResponse } from '../types';
+import type { LiveSync } from '../services/growspace-fetch';
 
 /**
  * The entity registry (`hass.entities`) is present at runtime but not declared
@@ -28,9 +29,17 @@ function entityRegistryOf(hass: HomeAssistant | undefined): EntityRegistry | und
  *   - default-growspace auto-select (_defaultApplied)
  *   - loading flag (isLoading$ store atom — cards gate their spinner on it)
  *
- * Two updateHass() paths:
+ * Three updateHass() paths:
  *   1. No collection cached → fetchRawCollection() → hydrate → cache collection
- *   2. Collection cached, watched entity changed → hydrate(_lastCollection, hass.states)
+ *   2. A growspace's overview sensor changed → LiveSync refetches that
+ *      growspace's payload into the cached collection → hydrate
+ *   3. Otherwise, a watched entity changed → hydrate(_lastCollection, hass.states)
+ *
+ * Path 2 is what keeps the payload live: fields that live only in the payload
+ * — the shared supply, today's cycles and litres — cannot be recovered by
+ * re-hydrating the cache against `hass.states`. Everything after the first
+ * collection goes through LiveSync, a lazy chunk loaded once that collection
+ * has landed (`services/growspace-fetch.ts`, which says why it is shaped so).
  */
 export class BootstrapController implements ReactiveController {
   private _host: ReactiveControllerHost;
@@ -41,6 +50,7 @@ export class BootstrapController implements ReactiveController {
   private _isFetching = false;
   private _lastCollection: Record<string, GrowspaceAPIResponse> | null = null;
   private _watchedEntities = new Set<string>();
+  private _live: Promise<LiveSync> | null = null;
   private _defaultApplied = false;
 
   constructor(
@@ -69,7 +79,13 @@ export class BootstrapController implements ReactiveController {
     }
   }
 
+  /**
+   * Fetch the whole collection and hydrate it. Once there is a collection this
+   * resolves only after a fetch that began after the call has landed, and
+   * rejects if it failed: a mutation awaits it and acts on what it reads back.
+   */
   async refresh(): Promise<void> {
+    if (this._lastCollection) return (await this._liveSync()).sync('all');
     if (this._isFetching) return;
     this._isFetching = true;
     if (devices$.get().length === 0) {
@@ -77,16 +93,31 @@ export class BootstrapController implements ReactiveController {
       this._host.requestUpdate();
     }
     try {
-      const collection = await fetchRawCollection();
-      this._lastCollection = collection;
-      const hassStates = this._lastHassRef?.states ?? {};
-      this._watchedEntities = hydrate(collection, hassStates, entityRegistryOf(this._lastHassRef));
-      this._autoSelect();
+      this._hydrate(await fetchRawCollection());
     } finally {
       this._isFetching = false;
       setIsLoading(false);
       this._host.requestUpdate();
     }
+    // Load what keeps the collection live while the card renders.
+    this._liveSync().catch(() => {});
+  }
+
+  private _liveSync(): Promise<LiveSync> {
+    return (this._live ??= import('../services/growspace-fetch').then(
+      ({ LiveSync }) => new LiveSync(this._lastCollection!, (c) => this._hydrate(c))
+    ));
+  }
+
+  private _hydrate(collection: Record<string, GrowspaceAPIResponse>): void {
+    this._lastCollection = collection;
+    this._watchedEntities = hydrate(
+      collection,
+      this._lastHassRef?.states ?? {},
+      entityRegistryOf(this._lastHassRef)
+    );
+    this._autoSelect();
+    this._host.requestUpdate();
   }
 
   async updateHass(hass: HomeAssistant): Promise<void> {
@@ -111,9 +142,21 @@ export class BootstrapController implements ReactiveController {
     );
 
     if (!this._lastCollection) {
+      // During the bootstrap fetch refresh() is a no-op, and that fetch
+      // hydrates against the newest states when it lands.
       this._lastHassRef = hass;
       await this.refresh();
       return;
+    }
+
+    const previous = this._lastHassRef;
+    if (previous) {
+      const live = await this._liveSync().catch(() => null);
+      const moved = live?.onHass(previous, hass);
+      if (moved) {
+        this._lastHassRef = hass;
+        return moved;
+      }
     }
 
     if (this._watchedEntities.size > 0 && this._lastHassRef) {
@@ -130,8 +173,7 @@ export class BootstrapController implements ReactiveController {
       this._lastHassRef = hass;
     }
 
-    this._watchedEntities = hydrate(this._lastCollection, hass.states, entityRegistryOf(hass));
-    this._autoSelect();
+    this._hydrate(this._lastCollection);
   }
 
   private _autoSelect(): void {

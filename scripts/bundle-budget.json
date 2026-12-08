@@ -5,7 +5,7 @@
       "id": "entry",
       "label": "Entry",
       "match": "growspace-manager-card.js",
-      "maxGzipBytes": 216500
+      "maxGzipBytes": 216600
     },
     {
       "id": "three",
@@ -75,6 +75,11 @@
       "date": "2026-11-14",
       "rules": ["entry"],
       "change": "#1054 raises the entry limit from 208,500 to 216,500 gzip bytes for the Zod 4.6.6 security update. The shared response schemas use Zod during card initialization. Measured on dev 5c6e8843 at 208,473 gzip bytes and with the update at 215,829 gzip bytes, an increase of 7,356 bytes."
+    },
+    {
+      "date": "2026-12-07",
+      "rules": ["entry"],
+      "change": "#1079 raises the entry limit from 216,500 to 216,600 gzip bytes for the Bootstrap controller's hand-off to live refresh: it lazy-loads the LiveSync chunk after the first collection and passes it each hass update. The queue, the page-wide get_data batcher, the per-growspace fetch and the fallback all live in the lazy growspace-fetch chunk. Measured on dev 5e114326 at 216,444 gzip bytes and with #1079 at 216,566, an increase of 122 bytes and 66 over the previous limit."
     }
   ]
 }
