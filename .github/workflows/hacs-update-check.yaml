@@ -68,7 +68,16 @@ jobs:
           # IP's 60-an-hour rate limit with everyone else on it.
           HACS_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PUBLISHED_TAG: ${{ inputs.tag }}
-        run: ./scripts/card-release-update-check --tag "$PUBLISHED_TAG" --reset
+          COMPOSE_FILE: docker-compose.yml:compose.hacs-ci.yml
+        run: |
+          # Home Assistant 2026.11+ migrates HACS to Marketplace. This replay
+          # exercises standalone HACS 2.0.5 and its legacy WebSocket commands.
+          cat > compose.hacs-ci.yml <<'YAML'
+          services:
+            ha-test:
+              image: homeassistant/home-assistant:2026.10.2
+          YAML
+          ./scripts/card-release-update-check --tag "$PUBLISHED_TAG" --reset
 
       - name: Upload the import-graph walk
         if: always()
