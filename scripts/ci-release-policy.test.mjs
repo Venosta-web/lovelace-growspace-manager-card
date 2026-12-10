@@ -98,7 +98,7 @@ test('the public demo deploys only after a successful stable release', async () 
   );
 });
 
-test('the HACS update check follows publishing on both channels and gates neither', async () => {
+test('HACS and Marketplace update checks follow publishing on both channels and gate neither', async () => {
   const release = await readWorkflow('release.yml');
   const check = await readWorkflow('hacs-update-check.yaml');
 
@@ -142,6 +142,19 @@ test('the HACS update check follows publishing on both channels and gates neithe
   assert.equal(check.on.push, undefined, 'the check never runs outside a publish');
   assert.ok('workflow_call' in check.on, 'the release workflow calls it');
   assert.equal(check.on.workflow_call.inputs.tag.required, true);
+  const strategy = check.jobs['hacs-update-check'].strategy;
+  assert.equal(strategy['fail-fast'], false, 'one replay failing must not cancel the other');
+  assert.deepEqual(
+    strategy.matrix.include.map(({ manager, 'ha-version': version, artifact }) => [
+      manager,
+      version,
+      artifact,
+    ]),
+    [
+      ['HACS', '2026.10.2', 'hacs-update-check'],
+      ['Marketplace', '2026.12.1', 'marketplace-update-check'],
+    ]
+  );
 });
 
 test('superseded prereleases are pruned after publishing on both channels', async () => {
