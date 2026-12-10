@@ -46,8 +46,9 @@ cd .worktrees/<branch-name>
 npm ci
 ```
 
-Card work targets **`dev`**. Every merge to `dev` publishes a prerelease, so
-branch from a fresh `dev` and open your pull request against it.
+Card work targets **`dev`**. Branch from a fresh `dev` and open your pull request
+against it. Semantic-release publishes a prerelease when the merge adds a
+release-qualifying commit, such as `fix` or `feat`.
 
 For a change that also touches the integration, run `./scripts/feature new <name>`
 from the hub instead. It creates a matched pair of worktrees with the same branch
@@ -68,6 +69,15 @@ the main checkout.
 
 The unit tests run in a real Chromium. The end-to-end tests drive the hub's Home
 Assistant; [`AGENTS.md`](AGENTS.md) explains how to run them.
+
+## Verify a published release
+
+After the Release workflow publishes a tag, it runs two update checks against
+the published assets. Standalone HACS runs on Home Assistant 2026.10.2 and
+Marketplace runs on Home Assistant 2026.12.1. Each job installs the predecessor,
+updates to the new tag, and uploads its own report of the entry bundle and its
+imports. In Actions, **HACS and Marketplace Update Checks** also supports a manual
+replay with a target tag and an optional predecessor.
 
 ## Pull requests
 
