@@ -47,7 +47,21 @@ const plugins = [
 
 // Only minify in production and not when collecting coverage
 if (isProduction && !isCoverage) {
-  plugins.push(minifyHTML());
+  plugins.push(
+    minifyHTML({
+      failOnError: true,
+      options: {
+        minifyOptions: {
+          // Lit substitutes these markers for expressions before minifying.
+          // Keep identical markers from being deduplicated as class names.
+          ignoreCustomFragments: [/@TEMPLATE_EXPRESSION_*\(\);/],
+          // Lit temporarily turns CSS value markers into identifiers. Keep those
+          // declarations separate so shorthand folding cannot merge expressions.
+          canMinifyCSS: (cssText) => !cssText.includes('TEMPLATE_EXPRESSION'),
+        },
+      },
+    })
+  );
   plugins.push(terser());
   plugins.push(summary());
 }
