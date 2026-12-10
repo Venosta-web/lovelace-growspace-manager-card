@@ -70,6 +70,27 @@ jobs:
           PUBLISHED_TAG: ${{ inputs.tag }}
         run: ./scripts/card-release-update-check --tag "$PUBLISHED_TAG" --reset
 
+      - name: Diagnose HACS startup
+        if: failure()
+        working-directory: workspace
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          docker inspect growspace-ha-test --format '{{ index .Config.Labels "io.hass.version" }} {{.Image}}' || true
+          gh api rate_limit --jq '.resources.core | {limit, remaining}' || true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          logfile = Path('ha-test/home-assistant.log')
+          if logfile.exists():
+              for line in logfile.read_text(errors='replace').splitlines():
+                  if (re.search(r'\[(?:custom_components\.hacs|homeassistant\.(?:config_entries|setup|loader))', line)
+                      and re.search(r'HACS|hacs|Traceback|Exception', line)) or re.search(r'^\w*Error:', line):
+                      line = re.sub(r'https?://\S+|(?:gh[pousr]_|github_pat_)[a-zA-Z0-9_]+', '<redacted>', line)
+                      print(line[:400])
+          PY
+
       - name: Upload the import-graph walk
         if: always()
         uses: actions/upload-artifact@v7.0.1
