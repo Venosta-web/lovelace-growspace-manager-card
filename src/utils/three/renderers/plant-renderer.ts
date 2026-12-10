@@ -483,7 +483,7 @@ export class PlantRenderer extends BaseRenderer {
 
     try {
       const img = new Image();
-      img.crossOrigin = 'Anonymous';
+      img.crossOrigin = 'anonymous';
       img.src = imageUrl;
       await new Promise((resolve, reject) => {
         img.onload = resolve;
