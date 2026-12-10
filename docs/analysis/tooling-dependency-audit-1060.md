@@ -26,16 +26,16 @@ and counts of unique advisory IDs differ.
   resolve to 5.0.5. The `@vitest/browser`, `@vitest/ui`, and
   `@vitest/mocker` advisories cleared.
 
-## Deferred
+- [PR #1081](https://github.com/Venosta-web/lovelace-growspace-manager-card/pull/1081)
+  replaced `html-minifier-next` 2.1.8 with the maintained `html-minifier` 5.5.3
+  through the Lit Rollup plugin's dependency override. Rollup preserves Lit
+  expression markers in HTML and dynamic inline CSS. The audit cleared both
+  the minifier and the Lit plugin. The release entry fell from 216,565 to
+  214,739 bytes gzipped, and both production builds rendered the checked card
+  states identically in Home Assistant.
+  [GHSA-9wmg-23wv-h297](https://github.com/advisories/GHSA-9wmg-23wv-h297)
 
-The production Rollup build reaches `html-minifier-next` 2.1.8 through
-`@lit-labs/rollup-plugin-minify-html-literals` 0.2.0, whose range is `^2.1.3`.
-The 9.1.3 override skipped minification on several Lit files because template
-placeholders no longer matched. That build failed release validation, and
-removing the plugin also failed the release minification check. Follow up when
-Lit supports a patched minifier, or evaluate a replacement against template
-rendering, HACS release validation, and the existing bundle budget.
-[GHSA-9wmg-23wv-h297](https://github.com/advisories/GHSA-9wmg-23wv-h297)
+## Deferred
 
 Publishing reaches the other three packages through
 `semantic-release` 25.0.3 → `@semantic-release/npm` 13.1.5 → `npm` 11.21.3.
