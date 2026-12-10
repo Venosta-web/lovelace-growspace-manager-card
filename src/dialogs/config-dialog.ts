@@ -1348,10 +1348,13 @@ export class ConfigDialog extends LitElement {
     );
   }
 
-  private _submitEnvironment() {
+  private _submitEnvironment(includeGrowspace = false) {
+    const result = planEnvironmentWrite(this._sm.environment);
+    if (!result.ok) return;
+    if (includeGrowspace) this._submitEditGrowspace();
     this.dispatchEvent(
       new CustomEvent<EnvironmentWritePlan>('environment-write-plan-requested', {
-        detail: planEnvironmentWrite(this._sm.environment),
+        detail: result.plan,
         bubbles: true,
         composed: true,
       })
@@ -1451,10 +1454,7 @@ export class ConfigDialog extends LitElement {
   }
 
   private _submitGrowspaceAndEnv() {
-    const caps = this._caps;
-    if (!caps.canSaveEnvironment) return;
-    this._submitEditGrowspace();
-    this._submitEnvironment();
+    this._submitEnvironment(true);
   }
 
   private _submitDeleteGrowspace() {
@@ -2860,7 +2860,7 @@ export class ConfigDialog extends LitElement {
               ? html`
                   <button
                     class="md3-button primary"
-                    @click=${this._submitEnvironment}
+                    @click=${() => this._submitEnvironment()}
                     ?disabled=${!caps.canSaveEnvironment}
                     aria-describedby=${!caps.canSaveEnvironment
                       ? 'environment-save-requirement'

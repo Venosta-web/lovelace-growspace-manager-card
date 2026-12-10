@@ -413,9 +413,8 @@ export type EnvironmentSaveBlockReason =
   | 'temperature-and-humidity'
   | 'moisture-band';
 
-export type EnvironmentSaveVerdict =
-  | Readonly<{ ok: true }>
-  | Readonly<{ ok: false; reason: EnvironmentSaveBlockReason }>;
+type BlockedEnvironmentSave = Readonly<{ ok: false; reason: EnvironmentSaveBlockReason }>;
+type EnvironmentSaveVerdict = Readonly<{ ok: true }> | BlockedEnvironmentSave;
 
 type EnvironmentWriteCommand =
   | Readonly<{
@@ -430,6 +429,10 @@ type EnvironmentWriteCommand =
     }>;
 
 export type EnvironmentWritePlan = readonly EnvironmentWriteCommand[];
+
+type EnvironmentSaveResult =
+  | Readonly<{ ok: true; plan: EnvironmentWritePlan }>
+  | BlockedEnvironmentSave;
 
 type SaveableDraft = Pick<
   EnvironmentDraft,
@@ -449,20 +452,19 @@ export function environmentSaveVerdict(
   }
   if (missingTemperature) return { ok: false, reason: 'temperature' };
   if (missingHumidity) return { ok: false, reason: 'humidity' };
-  if (
-    MOISTURE_BAND_GROUP.some((key) => dirty.has(key)) &&
-    bandSavePayload({ min: draft.soilMoistureMin ?? null, max: draft.soilMoistureMax ?? null }) ===
-      null
-  ) {
-    return { ok: false, reason: 'moisture-band' };
+  if (MOISTURE_BAND_GROUP.some((key) => dirty.has(key))) {
+    const { soilMoistureMin: min, soilMoistureMax: max } = draft;
+    if (min === undefined || max === undefined || bandSavePayload({ min, max }) === null) {
+      return { ok: false, reason: 'moisture-band' };
+    }
   }
   return { ok: true };
 }
 
 /** The complete draft supplies values; write intent alone selects fields. */
-export function planEnvironmentWrite(state: EnvironmentDraftState): EnvironmentWritePlan {
+export function planEnvironmentWrite(state: EnvironmentDraftState): EnvironmentSaveResult {
   const verdict = environmentSaveVerdict(state.values, state.dirty);
-  if (!verdict.ok) throw new EnvironmentDraftValidationError(verdict.reason);
+  if (!verdict.ok) return verdict;
   const fields: Partial<EnvironmentDraft> = {};
   let exhaust = false;
   for (const key of state.dirty) {
@@ -490,14 +492,7 @@ export function planEnvironmentWrite(state: EnvironmentDraftState): EnvironmentW
       config: state.values.exhaustFanConfig,
     });
   }
-  return plan;
-}
-
-class EnvironmentDraftValidationError extends Error {
-  constructor(readonly reason: EnvironmentSaveBlockReason) {
-    super(`Environment Change is blocked: ${reason}`);
-    this.name = 'EnvironmentDraftValidationError';
-  }
+  return { ok: true, plan };
 }
 
 export interface VisionWriteCommand {
