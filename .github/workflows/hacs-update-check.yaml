@@ -1,4 +1,4 @@
-name: HACS Update Check
+name: HACS and Marketplace Update Checks
 
 # Post-publish only. HACS never cleans the directory it downloads a plugin
 # into, so an update can rewrite the entry file and leave an older chunk set
@@ -26,15 +26,31 @@ on:
         description: The release tag to check the update path of.
         required: true
         type: string
+      from:
+        description: The installed release to update from. Defaults to the previous release on the channel.
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   hacs-update-check:
-    name: HACS update into ${{ inputs.tag }}
+    name: ${{ matrix.manager }} update into ${{ inputs.tag }}
     timeout-minutes: 60
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Standalone HACS needs a pre-Marketplace Home Assistant image.
+          - manager: HACS
+            ha-version: '2026.10.2'
+            artifact: hacs-update-check
+            report-directory: card-hacs-update
+          - manager: Marketplace
+            ha-version: '2026.12.1'
+            artifact: marketplace-update-check
+            report-directory: card-marketplace-update
 
     steps:
       # The reproducer, the compose runtime and the clean :8124 config all live
@@ -60,7 +76,7 @@ jobs:
       - name: Match the container user to the runner
         run: echo "GROWSPACE_HA_USER=$(id -u):$(id -g)" >> "$GITHUB_ENV"
 
-      - name: Replay the HACS update into ${{ inputs.tag }}
+      - name: Replay the ${{ matrix.manager }} update into ${{ inputs.tag }}
         working-directory: workspace
         env:
           # HACS authenticates every repository read and refuses to work
@@ -68,22 +84,26 @@ jobs:
           # IP's 60-an-hour rate limit with everyone else on it.
           HACS_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PUBLISHED_TAG: ${{ inputs.tag }}
+          FROM_TAG: ${{ inputs.from }}
+          UPDATE_MANAGER: ${{ matrix.manager }}
+          HA_VERSION: ${{ matrix.ha-version }}
           COMPOSE_FILE: docker-compose.yml:compose.hacs-ci.yml
         run: |
-          # Home Assistant 2026.11+ migrates HACS to Marketplace. This replay
-          # exercises standalone HACS 2.0.5 and its legacy WebSocket commands.
-          cat > compose.hacs-ci.yml <<'YAML'
+          cat > compose.hacs-ci.yml <<YAML
           services:
             ha-test:
-              image: homeassistant/home-assistant:2026.10.2
+              image: homeassistant/home-assistant:$HA_VERSION
           YAML
-          ./scripts/card-release-update-check --tag "$PUBLISHED_TAG" --reset
+          args=(--tag "$PUBLISHED_TAG" --reset)
+          if [[ -n "$FROM_TAG" ]]; then args+=(--from "$FROM_TAG"); fi
+          if [[ "$UPDATE_MANAGER" == Marketplace ]]; then args+=(--marketplace); fi
+          ./scripts/card-release-update-check "${args[@]}"
 
       - name: Upload the import-graph walk
         if: always()
         uses: actions/upload-artifact@v7.0.1
         with:
-          name: hacs-update-check
-          path: workspace/artifacts/card-hacs-update/
+          name: ${{ matrix.artifact }}
+          path: workspace/artifacts/${{ matrix.report-directory }}/
           if-no-files-found: warn
           retention-days: 30
