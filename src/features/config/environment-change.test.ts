@@ -29,6 +29,12 @@ function validState() {
   });
 }
 
+function successfulPlan(state: ReturnType<typeof createEnvironmentDraftState>) {
+  const result = planEnvironmentWrite(state);
+  if (!result.ok) throw new Error(`Expected a plan, got ${result.reason}`);
+  return result.plan;
+}
+
 describe('Environment command adapter', () => {
   it('maps a sparse plan to the released Home Assistant wire form', async () => {
     const calls: string[] = [];
@@ -38,7 +44,7 @@ describe('Environment command adapter', () => {
       soilMoistureMin: null,
       soilMoistureMax: null,
     });
-    await executeEnvironmentWritePlan(planEnvironmentWrite(state), recorder(calls));
+    await executeEnvironmentWritePlan(successfulPlan(state), recorder(calls));
     expect(JSON.parse(calls[0].slice('environment:'.length))).toEqual({
       growspace_id: 'tent-1',
       temperature_sensors: ['sensor.temp'],
@@ -61,7 +67,7 @@ describe('Environment command adapter', () => {
       lightSensors: [],
       sensorCoordinates: {},
     });
-    await executeEnvironmentWritePlan(planEnvironmentWrite(state), recorder(calls));
+    await executeEnvironmentWritePlan(successfulPlan(state), recorder(calls));
     const payload = JSON.parse(calls[0].slice('environment:'.length));
     expect(payload).toMatchObject({
       growspace_id: 'tent-1',
@@ -79,7 +85,7 @@ describe('Environment command adapter', () => {
     const state = editEnvironmentDraft(validState(), {
       exhaustFanConfig: { ...validState().values.exhaustFanConfig, enabled: true },
     });
-    await executeEnvironmentWritePlan(planEnvironmentWrite(state), recorder(calls));
+    await executeEnvironmentWritePlan(successfulPlan(state), recorder(calls));
     expect(calls.map((call) => call.split(':')[0])).toEqual(['environment', 'exhaust']);
     expect(JSON.parse(calls[1].slice('exhaust:'.length))).toMatchObject({
       growspace_id: 'tent-1',
@@ -125,7 +131,7 @@ describe('Environment command adapter', () => {
     const state = editEnvironmentDraft(validState(), {
       exhaustFanConfig: { ...validState().values.exhaustFanConfig, enabled: true },
     });
-    const plan = planEnvironmentWrite(state);
+    const plan = successfulPlan(state);
     const calls: string[] = [];
     const adapter = recorder(calls);
     adapter.configureEnvironment = async () => {
@@ -141,7 +147,7 @@ describe('Environment command adapter', () => {
     const state = editEnvironmentDraft(validState(), {
       exhaustFanConfig: { ...validState().values.exhaustFanConfig, enabled: true },
     });
-    const plan = planEnvironmentWrite(state);
+    const plan = successfulPlan(state);
     const calls: string[] = [];
     const adapter = recorder(calls);
     adapter.configureExhaustFan = async () => {

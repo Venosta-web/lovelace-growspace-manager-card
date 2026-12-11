@@ -3,7 +3,6 @@ import { createGrowspaceDevice } from '../../services/types';
 import {
   createEnvironmentDraftState,
   editEnvironmentDraft,
-  environmentSaveVerdict,
   hasEnvironmentDraftDiverged,
   planEnvironmentWrite,
   planVisionWrite,
@@ -25,6 +24,12 @@ function device() {
       stressThreshold: 0.8,
     },
   });
+}
+
+function successfulPlan(state: ReturnType<typeof createEnvironmentDraftState>) {
+  const result = planEnvironmentWrite(state);
+  if (!result.ok) throw new Error(`Expected a plan, got ${result.reason}`);
+  return result.plan;
 }
 
 describe('Shared Environment Draft', () => {
@@ -99,16 +104,20 @@ describe('Shared Environment Draft', () => {
     const initial = createEnvironmentDraftState(device());
     const edited = editEnvironmentDraft(initial, {
       co2Sensor: '',
+      moldThreshold: null,
       lightSensors: [],
       sensorCoordinates: {},
     });
-    expect(planEnvironmentWrite(edited)).toEqual([
-      {
-        kind: 'configure-environment',
-        growspaceId: 'tent-1',
-        fields: { co2Sensor: '', lightSensors: [], sensorCoordinates: {} },
-      },
-    ]);
+    expect(planEnvironmentWrite(edited)).toEqual({
+      ok: true,
+      plan: [
+        {
+          kind: 'configure-environment',
+          growspaceId: 'tent-1',
+          fields: { co2Sensor: '', moldThreshold: null, lightSensors: [], sensorCoordinates: {} },
+        },
+      ],
+    });
     expect(initial.dirty.size).toBe(0);
   });
 
@@ -116,21 +125,36 @@ describe('Shared Environment Draft', () => {
     const changed = editEnvironmentDraft(createEnvironmentDraftState(device()), {
       soilMoistureMin: 30,
     });
-    expect(planEnvironmentWrite(changed)[0]).toMatchObject({
+    expect(successfulPlan(changed)[0]).toMatchObject({
       fields: { soilMoistureMin: 30, soilMoistureMax: 60 },
     });
     const cleared = editEnvironmentDraft(changed, {
       soilMoistureMin: null,
       soilMoistureMax: null,
     });
-    expect(planEnvironmentWrite(cleared)[0]).toMatchObject({
+    expect(successfulPlan(cleared)[0]).toMatchObject({
       fields: { soilMoistureMin: null, soilMoistureMax: null },
     });
     const invalid = editEnvironmentDraft(changed, { soilMoistureMax: null });
-    expect(environmentSaveVerdict(invalid.values, invalid.dirty)).toEqual({
-      ok: false,
-      reason: 'moisture-band',
+    expect(planEnvironmentWrite(invalid)).toEqual({ ok: false, reason: 'moisture-band' });
+  });
+
+  it('requires explicit nulls to clear the moisture band', () => {
+    const state = editEnvironmentDraft(createEnvironmentDraftState(device()), {
+      soilMoistureMin: undefined,
+      soilMoistureMax: null,
     });
+    expect(planEnvironmentWrite(state)).toEqual({ ok: false, reason: 'moisture-band' });
+  });
+
+  it.each([
+    [{ selectedGrowspaceId: '' }, 'growspace'],
+    [{ temperatureSensors: [] }, 'temperature'],
+    [{ humiditySensors: [] }, 'humidity'],
+    [{ temperatureSensors: [], humiditySensors: [] }, 'temperature-and-humidity'],
+  ])('reports a blocked save without planning commands (%s)', (edit, reason) => {
+    const state = editEnvironmentDraft(createEnvironmentDraftState(device()), edit);
+    expect(planEnvironmentWrite(state)).toEqual({ ok: false, reason });
   });
 
   it('orders exhaust after the buffered command and excludes unrelated dedicated fields', () => {
@@ -142,7 +166,7 @@ describe('Shared Environment Draft', () => {
       visionEnabled: true,
       humidifierControlEnabled: true,
     });
-    const plan = planEnvironmentWrite(state);
+    const plan = successfulPlan(state);
     expect(plan.map((command) => command.kind)).toEqual([
       'configure-environment',
       'configure-exhaust',
@@ -164,7 +188,7 @@ describe('Shared Environment Draft', () => {
         visionLateOffset: 60,
       },
     });
-    expect(planEnvironmentWrite(edited)[0]).toMatchObject({ fields: {} });
+    expect(successfulPlan(edited)[0]).toMatchObject({ fields: {} });
   });
 
   it('reports immediate humidity commands only for those edits', () => {
@@ -180,7 +204,7 @@ describe('Shared Environment Draft', () => {
       { kind: 'dehumidifier', growspaceId: 'tent-1', enabled: false },
     ]);
     expect(toggled.state.values.humidifierControlEnabled).toBe(true);
-    expect(planEnvironmentWrite(toggled.state)[0]).toMatchObject({
+    expect(successfulPlan(toggled.state)[0]).toMatchObject({
       fields: { stressThreshold: 0 },
     });
   });

@@ -339,6 +339,36 @@ describe('config dialog environment save gate', () => {
     expect(submit).toHaveBeenCalledOnce();
   });
 
+  it('submits the validated plan alongside a growspace edit', async () => {
+    (element as any)._populateEditFields('gs1');
+    element.currentTab = ConfigTab.GROWSPACES;
+    (element as any).envTemperatureSensors = ['sensor.temperature'];
+    (element as any).envHumiditySensors = ['sensor.humidity'];
+    await element.updateComplete;
+    const edits = vi.fn();
+    const environment = vi.fn();
+    element.addEventListener('edit-growspace-submit', edits);
+    element.addEventListener('environment-write-plan-requested', environment);
+
+    buttonByText(element, 'Save Growspace & Environment')!.click();
+
+    expect(edits).toHaveBeenCalledOnce();
+    expect(environment).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        detail: [
+          {
+            kind: 'configure-environment',
+            growspaceId: 'gs1',
+            fields: {
+              temperatureSensors: ['sensor.temperature'],
+              humiditySensors: ['sensor.humidity'],
+            },
+          },
+        ],
+      })
+    );
+  });
+
   it('blocks both halves of a growspace edit when the environment precondition is unmet', async () => {
     (element as any)._populateEditFields('gs1');
     element.currentTab = ConfigTab.GROWSPACES;
@@ -348,7 +378,7 @@ describe('config dialog environment save gate', () => {
     element.addEventListener('edit-growspace-submit', edit);
     element.addEventListener('environment-write-plan-requested', environment);
 
-    (element as any)._submitGrowspaceAndEnv();
+    buttonByText(element, 'Save Growspace & Environment')!.click();
 
     expect(edit).not.toHaveBeenCalled();
     expect(environment).not.toHaveBeenCalled();
