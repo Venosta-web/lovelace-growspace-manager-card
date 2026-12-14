@@ -261,6 +261,159 @@ describe('Supplemental Lights editor', () => {
     expect(dialog.shadowRoot?.textContent).toMatch(/Discard your unsaved changes/i);
   });
 
+  describe('an AC Infinity port', () => {
+    const registry = {
+      'select.port_1_active_mode': {
+        platform: 'ac_infinity',
+        device_id: 'port1',
+        translation_key: 'active_mode',
+      },
+      'number.port_1_on_power': {
+        platform: 'ac_infinity',
+        device_id: 'port1',
+        translation_key: 'on_power',
+      },
+    };
+    const devices = { port1: { name: 'Tent Port 1' } };
+
+    function control<T extends HTMLElement>(editor: SupplementalLightsEditor, name: string): T {
+      const match = editor.shadowRoot!.querySelector<T>(`[name="${name}"]`);
+      if (!match) throw new Error(`Missing control ${name}`);
+      return match;
+    }
+
+    it('saves the picked port controls with a fixed on-level', async () => {
+      const { editor } = await mount({ entities: registry, devices } as never);
+      button(editor, 'Add Supplemental Light').click();
+      await vi.waitFor(() => expect(editor.edit).toBeDefined());
+      const kind = control<HTMLSelectElement>(editor, 'output-kind');
+      kind.value = 'ac_infinity';
+      kind.dispatchEvent(new Event('change'));
+      await vi.waitFor(() => expect(editor.edit?.light.ac_infinity_port).toBeTruthy());
+      expect(editor.shadowRoot!.textContent).toContain(
+        'it stays on until Growspace Manager can command it again'
+      );
+      expect(button(editor, 'Save Supplemental Light').disabled).toBe(true);
+
+      const port = control<HTMLSelectElement>(editor, 'ac-infinity-port');
+      expect([...port.options].map((option) => option.textContent?.trim())).toContain(
+        'Tent Port 1'
+      );
+      port.value = 'select.port_1_active_mode';
+      port.dispatchEvent(new Event('change'));
+      await vi.waitFor(() =>
+        expect(editor.edit?.light.entity_id).toBe('select.port_1_active_mode')
+      );
+      expect(editor.shadowRoot!.textContent).toContain('number.port_1_on_power');
+
+      const level = control<HTMLInputElement>(editor, 'on-level');
+      level.value = '11';
+      level.dispatchEvent(new Event('input'));
+      await vi.waitFor(() =>
+        expect(editor.shadowRoot!.textContent).toContain(
+          'The on-level is a whole number from 1 to 10.'
+        )
+      );
+      expect(button(editor, 'Save Supplemental Light').disabled).toBe(true);
+      level.value = '6';
+      level.dispatchEvent(new Event('input'));
+      await vi.waitFor(() =>
+        expect(button(editor, 'Save Supplemental Light').disabled).toBe(false)
+      );
+
+      vi.mocked(saveSupplementalLight).mockResolvedValue({ release_required: null });
+      button(editor, 'Save Supplemental Light').click();
+      expect(saveSupplementalLight).toHaveBeenCalledWith(
+        'tent',
+        undefined,
+        {
+          entity_id: 'select.port_1_active_mode',
+          enabled: true,
+          windows: [
+            {
+              start: { anchor: 'lights_on', offset_minutes: 0 },
+              end: { anchor: 'lights_off', offset_minutes: 0 },
+            },
+          ],
+          ac_infinity_port: { power_entity: 'number.port_1_on_power', on_level: 6 },
+        },
+        false
+      );
+    });
+
+    it('offers no output type without an AC Infinity port', async () => {
+      const { editor } = await mount();
+      button(editor, 'Add Supplemental Light').click();
+      await vi.waitFor(() => expect(editor.edit).toBeDefined());
+      expect(editor.shadowRoot!.querySelector('[name="output-kind"]')).toBeNull();
+    });
+
+    it('reports the port level, and why an unreachable port may stay on', async () => {
+      const light = schedule.lights[0];
+      const portLight = {
+        ...light,
+        light: {
+          ...light.light,
+          entity_id: 'select.port_1_active_mode',
+          ac_infinity_port: { power_entity: 'number.port_1_on_power', on_level: 7 },
+        },
+      };
+      const { editor } = await mount({ entities: registry, devices } as never, {
+        ...schedule,
+        lights: [{ ...portLight, reported_level: 7 }],
+      });
+      const text = () => editor.shadowRoot!.textContent!.replace(/\s+/g, ' ');
+      expect(text()).toContain('Tent Port 1');
+      expect(text()).toContain('AC Infinity port · on-level 7');
+      expect(text()).toContain('Reported on · level 7');
+      expect(text()).not.toContain('stays on until');
+
+      vi.mocked(getSupplementalLights).mockResolvedValue({
+        ...schedule,
+        lights: [
+          {
+            ...portLight,
+            state: 'unavailable',
+            reported_level: null,
+            active: false,
+            in_window: false,
+            reason: 'Output is unavailable.',
+          },
+        ],
+      });
+      editor.schedule = await getSupplementalLights('tent');
+      await vi.waitFor(() => expect(text()).toContain('Reported unavailable'));
+      expect(text()).toContain(
+        'If it was on, it stays on until Growspace Manager can command it again'
+      );
+    });
+
+    it('reopens a saved port with its port and level selected', async () => {
+      const light = schedule.lights[0];
+      const { editor } = await mount({ entities: registry, devices } as never, {
+        ...schedule,
+        lights: [
+          {
+            ...light,
+            light: {
+              ...light.light,
+              entity_id: 'select.port_1_active_mode',
+              ac_infinity_port: { power_entity: 'number.port_1_on_power', on_level: 4 },
+            },
+            reported_level: 4,
+          },
+        ],
+      });
+      button(editor, 'Edit').click();
+      await vi.waitFor(() => expect(editor.edit).toBeDefined());
+      expect(control<HTMLSelectElement>(editor, 'output-kind').value).toBe('ac_infinity');
+      expect(control<HTMLSelectElement>(editor, 'ac-infinity-port').value).toBe(
+        'select.port_1_active_mode'
+      );
+      expect(control<HTMLInputElement>(editor, 'on-level').value).toBe('4');
+    });
+  });
+
   describe('planned times of an externally timed main light', () => {
     const timed: SupplementalLightSchedule = {
       ...schedule,
