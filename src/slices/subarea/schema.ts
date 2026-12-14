@@ -7,6 +7,7 @@
 
 import { z } from 'zod';
 import { VisionCheckupConfigSchema } from '../camera/schema';
+import { FlowMeterSchema } from '../irrigation/calibration';
 
 const StageVpdOverridesSchema = z
   .record(z.string(), z.object({ day: z.number(), night: z.number() }))
@@ -181,6 +182,8 @@ const EnvironmentConfigSchema = z.object({
   pore_ec_sensors: z.array(z.string()).optional(),
   runoff_ec_sensors: z.array(z.string()).optional(),
   drain_volume_sensors: z.array(z.string()).optional(),
+  flow_meters: z.array(FlowMeterSchema).optional(),
+  // Retired by flow_meters (GSM#902); an older backend still sends it.
   irrigation_flow_sensors: z.array(z.string()).optional(),
   power_sensors: z.array(z.string()).optional(),
   energy_sensors: z.array(z.string()).optional(),

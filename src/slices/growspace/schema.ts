@@ -13,6 +13,7 @@ import {
 } from '../irrigation/schema';
 import { TimedNotificationSchema } from '../notification/schema';
 import { SafetyReasonSchema } from '../safety/schema';
+import { CalibrationSchema, FlowMeterSchema } from '../irrigation/calibration';
 import {
   ClimateFailSafeConfigSchema,
   LightLeakConfigSchema,
@@ -600,7 +601,10 @@ export const GrowspaceAPIResponseSchema = z.object({
       pore_ec_sensors: z.array(z.string()).optional().default([]),
       runoff_ec_sensors: z.array(z.string()).optional().default([]),
       drain_volume_sensors: z.array(z.string()).optional().default([]),
-      irrigation_flow_sensors: z.array(z.string()).optional().default([]),
+      // Placed flow meters (GSM#902). They replace `irrigation_flow_sensors`,
+      // which an older backend still sends and nothing reads.
+      flow_meters: z.array(FlowMeterSchema).optional().default([]),
+      irrigation_flow_sensors: z.array(z.string()).optional(),
       vision_checkup_config: VisionCheckupConfigSchema.optional(),
       lst_offset: z.number().optional(),
       stress_threshold: z.number().nullable().optional(),
@@ -684,6 +688,10 @@ export const GrowspaceAPIResponseSchema = z.object({
   // Same wire shape as get_subareas (SubareaSchema). Optional: older backends
   // don't include the key in the growspace payload.
   subareas: z.array(SubareaSchema).optional(),
+
+  // Calibration evidence (ADR-0064 item 13). Absent from a backend that
+  // predates it, which the card shows as nothing to report.
+  calibration: CalibrationSchema.optional(),
 
   irrigation: z
     .object({

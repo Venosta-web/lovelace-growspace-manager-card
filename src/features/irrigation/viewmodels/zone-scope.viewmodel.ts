@@ -18,6 +18,7 @@
  */
 
 import { computed, type ReadableAtom } from 'nanostores';
+import type { CalibrationZone } from '../../../slices/irrigation/calibration';
 import { token } from '../../../styles/variables';
 import type {
   GrowspaceDevice,
@@ -290,6 +291,13 @@ export function deriveZoneBanner(
 export const zonePhase = (zone: SerializedIrrigationZone): string =>
   zone.active_steering_phase?.toUpperCase() ?? '—';
 
+/** A zone's Calibration Confidence and its sample count, as every irrigation surface says it. */
+export function confidenceLabel(zone: CalibrationZone): string {
+  const stage = zone.stage.replace(/_/g, ' ');
+  const n = zone.evidence_count;
+  return `${stage.charAt(0).toUpperCase()}${stage.slice(1)} · ${n} ${n === 1 ? 'sample' : 'samples'}`;
+}
+
 /** A VWC or target as the zone surfaces print it: one decimal, or a dash. */
 export const percent = (value: number | null | undefined): string =>
   typeof value === 'number' ? `${Number(value.toFixed(1))}%` : '—';
@@ -307,6 +315,8 @@ function deriveStatusCard(
   if (vwcSource && measurement?.substitute_for) {
     vwcSource += `, standing in for ${probeLabel(zone, measurement.substitute_for, text)}`;
   }
+  // Calibration Confidence rides the growspace's calibration block, not the zone.
+  const confidence = device.calibration?.zones?.find((entry) => entry.zone_id === zone.id);
   const applied = zone.applied_recipe;
   const library = applied
     ? device.irrigationRecipes?.find((recipe) => recipe.id === applied.id)
@@ -320,8 +330,7 @@ function deriveStatusCard(
     vwc: percent(zone.vwc),
     vwcSource,
     target: percent(zone.irrigation_strategy?.target_vwc_percent),
-    // Calibration Confidence is not on the zones array yet (growspace_manager#904).
-    calibration: 'Not reported',
+    calibration: confidence ? confidenceLabel(confidence) : 'Not reported',
     recipe: applied
       ? {
           name: library?.name ?? applied.id,

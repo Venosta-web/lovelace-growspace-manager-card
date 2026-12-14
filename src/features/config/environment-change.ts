@@ -5,7 +5,7 @@ import {
   type EnvironmentDraftKey,
   type EnvironmentWritePlan,
 } from './environment-draft';
-import type { IrrigationTank } from '../../services/types';
+import type { FlowMeterConfig, IrrigationTank } from '../../services/types';
 import { bandSavePayload } from './moisture-band';
 
 export interface TankConfigChange {
@@ -46,6 +46,12 @@ function wireKey(key: EnvironmentDraftKey): string {
 function wireValue(key: EnvironmentDraftKey, value: unknown): unknown {
   if (key === 'co2Sensor' || key === 'soilMoistureSensor') return value || null;
   if (key === 'irrigationTanks') return tankConfigs(value);
+  if (key === 'flowMeters') {
+    return (value as readonly FlowMeterConfig[]).map((meter) => ({
+      entity_id: meter.entityId,
+      placement: meter.placement,
+    }));
+  }
   return value;
 }
 

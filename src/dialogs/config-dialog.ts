@@ -110,6 +110,7 @@ import {
 } from '../features/config/viewmodels/humidity-tab.viewmodel';
 import '../features/config/components/config-irrigation-tab';
 import { createIrrigationTabViewModel } from '../features/config/viewmodels/irrigation-tab.viewmodel';
+import { orderedZones } from '../features/irrigation/viewmodels/zone-scope.viewmodel';
 import '../features/config/components/config-vision-tab';
 import { createVisionTabViewModel } from '../features/config/viewmodels/vision-tab.viewmodel';
 import '../features/config/components/config-vpd-targets-tab';
@@ -176,6 +177,15 @@ export class ConfigDialog extends LitElement {
 
   /** The growspace to configure. Resolved from `devices` and seeded once per open. */
   @property({ type: String }) growspaceId = '';
+
+  /**
+   * Why the backend refused the last environment save, in its own words. A new
+   * object per refusal, so the same words refused twice still show again.
+   */
+  @property({ attribute: false }) environmentRefusal: { message: string } | null = null;
+
+  /** The refusal the grower has since answered by editing the flow meters. */
+  @state() private _answeredRefusal: { message: string } | null = null;
 
   // ── Single SM ────────────────────────────────────────────────────────────
   @state() private _sm: ConfigDialogSM = createInitialSM();
@@ -468,13 +478,6 @@ export class ConfigDialog extends LitElement {
   }
   set envDrainVolumeSensors(v: string[]) {
     this._setEnv({ drainVolumeSensors: v });
-  }
-
-  get envIrrigationFlowSensors() {
-    return this._d.irrigationFlowSensors;
-  }
-  set envIrrigationFlowSensors(v: string[]) {
-    this._setEnv({ irrigationFlowSensors: v });
   }
 
   get envPowerSensors() {
@@ -1914,7 +1917,7 @@ export class ConfigDialog extends LitElement {
           poreEcSensors: [],
           runoffEcSensors: [],
           drainVolumeSensors: [],
-          irrigationFlowSensors: [],
+          flowMeters: [],
           powerSensors: [],
           energySensors: [],
           irrigationTanks: [],
@@ -2404,14 +2407,27 @@ export class ConfigDialog extends LitElement {
   }
 
   private _renderIrrigationTab() {
+    const device = this.devices?.find((d) => d.deviceId === this._d.selectedGrowspaceId);
+    const refusal = this.environmentRefusal;
     const deps = {
       entityOptions: (domains: string[], deviceClass: EntityClassFilter, platform?: string) =>
         this._getEntities(domains, deviceClass, platform),
+      placements: orderedZones(device).map(({ zone, name }) => ({ id: zone.id, name })),
+      // Every flow meter refusal the backend writes names a flow meter
+      // (growspace_manager domain/flow_meter.py); any other refusal is not this
+      // editor's to show.
+      meterRefusal:
+        refusal && refusal !== this._answeredRefusal && /flow meter/i.test(refusal.message)
+          ? refusal.message
+          : null,
     };
     return html`
       <config-irrigation-tab
         .vm=${createIrrigationTabViewModel(this._sm, deps)}
-        @env-draft-changed=${(e: CustomEvent) => this._setEnv(e.detail.partial)}
+        @env-draft-changed=${(e: CustomEvent) => {
+          if ('flowMeters' in e.detail.partial) this._answeredRefusal = refusal;
+          this._setEnv(e.detail.partial);
+        }}
       ></config-irrigation-tab>
     `;
   }

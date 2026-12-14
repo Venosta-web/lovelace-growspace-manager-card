@@ -273,6 +273,17 @@ describe('showError', () => {
     });
   });
 
+  it("uses the message of Home Assistant's plain-object rejection", () => {
+    showError(
+      { code: 'service_validation_error', message: 'Flow meter sensor.x has unsupported unit' },
+      'Failed to configure environment'
+    );
+    expect(notification$.get()).toEqual({
+      message: 'Failed to configure environment: Flow meter sensor.x has unsupported unit',
+      type: 'error',
+    });
+  });
+
   it('falls back to "Unknown error" for a non-Error throwable', () => {
     showError('just a string', 'Prefix');
     expect(notification$.get()).toEqual({ message: 'Prefix: Unknown error', type: 'error' });

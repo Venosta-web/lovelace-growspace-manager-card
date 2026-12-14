@@ -604,7 +604,7 @@ export const METRIC_ENTITY_KEYS: Record<
   [MetricKey.PORE_EC]: { primary: 'poreEcSensors' },
   [MetricKey.RUNOFF_EC]: { primary: 'runoffEcSensors' },
   [MetricKey.DRAIN_VOLUME]: { primary: 'drainVolumeSensors' },
-  [MetricKey.IRRIGATION_FLOW]: { primary: 'irrigationFlowSensors' },
+  [MetricKey.IRRIGATION_FLOW]: { primary: 'flowMeterSensors' },
 };
 
 export type HistoryTimeRange = '1h' | '6h' | '24h' | '7d';

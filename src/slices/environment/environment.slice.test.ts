@@ -840,7 +840,7 @@ describe('computeEnvSnapshot — irrigation monitoring sensors', () => {
         poreEcSensors: ['sensor.pore_ec_1'],
         runoffEcSensors: ['sensor.runoff_ec_1'],
         drainVolumeSensors: ['sensor.drain_1'],
-        irrigationFlowSensors: ['sensor.flow_1'],
+        flowMeterSensors: ['sensor.flow_1'],
         powerSensors: ['sensor.power_1'],
         energySensors: ['sensor.energy_1'],
       },
@@ -899,6 +899,24 @@ describe('computeEnvSnapshot — growspace adapter leaves hero readings null', (
 });
 
 describe('computeSubareaEnvSnapshot — hero readings from environment_config', () => {
+  it("reads the subarea's flow meters for the Flow Rate metric", () => {
+    const snapshot = computeSubareaEnvSnapshot(
+      makeSubarea({
+        flow_meters: [
+          { entity_id: 'sensor.supply_flow', placement: 'supply' },
+          { entity_id: 'sensor.zone_flow', placement: 'default' },
+        ],
+      }),
+      PARENT,
+      {
+        'sensor.supply_flow': makeHassEntity('sensor.supply_flow', '10'),
+        'sensor.zone_flow': makeHassEntity('sensor.zone_flow', '6'),
+      }
+    );
+    expect(snapshot.irrigationFlow?.entityIds).toEqual(['sensor.supply_flow', 'sensor.zone_flow']);
+    expect(snapshot.irrigationFlow?.avg).toBe(8);
+  });
+
   it('aggregates temperature_sensors into temperatureReadings and the scalar avg', () => {
     const hassStates: HassStates = {
       'sensor.t1': makeHassEntity('sensor.t1', '22.0'),

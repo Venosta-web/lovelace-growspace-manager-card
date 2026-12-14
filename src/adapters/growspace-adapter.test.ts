@@ -1054,3 +1054,49 @@ describe('GrowspaceAdapter irrigation programs through the wire schema', () => {
     expect(device?.irrigationStrategy?.irrigationProgramId).toBeNull();
   });
 });
+
+describe('GrowspaceAdapter metering through the wire schema', () => {
+  function hydrate(payload: Record<string, unknown>) {
+    const parsed = GrowspaceAPIResponseSchema.parse({
+      identity: {
+        growspace_id: 'gs1',
+        name: 'Tent',
+        overview_entity_id: 'sensor.gs1',
+        type: 'normal',
+      },
+      ...payload,
+    });
+    return GrowspaceAdapter.transformGrowspace(null, parsed as unknown as GrowspaceAPIResponse);
+  }
+
+  it('maps each flow meter to its sensor and placement', () => {
+    const device = hydrate({
+      environment: {
+        flow_meters: [
+          { entity_id: 'sensor.supply_flow', placement: 'supply' },
+          { entity_id: 'sensor.north_flow', placement: 'north' },
+        ],
+      },
+    });
+    expect(device?.environmentAttributes?.flowMeters).toEqual([
+      { entityId: 'sensor.supply_flow', placement: 'supply' },
+      { entityId: 'sensor.north_flow', placement: 'north' },
+    ]);
+  });
+
+  it('carries the calibration block, and nothing when a backend predates it', () => {
+    const calibration = {
+      zones: [
+        {
+          zone_id: 'default',
+          stage: 'disputed',
+          evidence_count: 6,
+          median_ratio: 1.3,
+          meter: 'sensor.supply_flow',
+        },
+      ],
+    };
+    expect(hydrate({ calibration })?.calibration).toEqual(calibration);
+    expect(hydrate({})?.calibration).toBeUndefined();
+  });
+});

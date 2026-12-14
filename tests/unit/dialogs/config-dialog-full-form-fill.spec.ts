@@ -409,7 +409,6 @@ describe('ConfigDialog - Complete Form Fill Tests', () => {
       (element as any).envSubstrateEcSensors = ['sensor.ec_substrate'];
       (element as any).envRunoffEcSensors = ['sensor.ec_runoff'];
       (element as any).envDrainVolumeSensors = ['sensor.drain'];
-      (element as any).envIrrigationFlowSensors = ['sensor.flow'];
       (element as any).envEnergySensors = ['sensor.energy'];
 
       // Set thresholds

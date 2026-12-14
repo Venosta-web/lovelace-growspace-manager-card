@@ -424,8 +424,19 @@ describe('createZoneScopeViewModel – the zone status card', () => {
     expect(c.target).toBe('—');
   });
 
-  it('reports Calibration Confidence as not yet reported', () => {
+  it("reads the zone's Calibration Confidence off the growspace's calibration block", () => {
+    const calibration = {
+      zones: [
+        { zone_id: 'z1', stage: 'verified', evidence_count: 5, median_ratio: 1, meter: null },
+        { zone_id: 'z2', stage: 'disputed', evidence_count: 6, median_ratio: 1.3, meter: null },
+      ],
+    };
+    expect(card({}, { calibration }).calibration).toBe('Disputed · 6 samples');
+  });
+
+  it('reports Calibration Confidence as not reported by a backend without it', () => {
     expect(card({}).calibration).toBe('Not reported');
+    expect(card({}, { calibration: { zones: [] } }).calibration).toBe('Not reported');
   });
 
   it('names the recipe at its applied revision', () => {

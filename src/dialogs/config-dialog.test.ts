@@ -7,6 +7,7 @@ import './config-dialog';
 import { ConfigDialog } from './config-dialog';
 import { VPD_OPTIMAL_STAGE_DEFAULTS } from '../features/environment/constants';
 import { getVpdOptimal } from '../features/config/viewmodels/vpd-targets-tab.viewmodel';
+import { ConfigTab } from '../constants';
 
 vi.mock('../slices/subarea', () => ({
   getSubareas: vi.fn(),
@@ -60,7 +61,6 @@ describe('env sensor array setters (lines 219–231)', () => {
     ['envPoreEcSensors', ['sensor.pore_ec']],
     ['envRunoffEcSensors', ['sensor.runoff_ec']],
     ['envDrainVolumeSensors', ['sensor.drain_vol']],
-    ['envIrrigationFlowSensors', ['sensor.irr_flow']],
     ['envPowerSensors', ['sensor.power']],
   ] as const)('%s setter updates the draft', (prop, value) => {
     const el = makeEl();
@@ -791,5 +791,73 @@ describe('Port Pre-fill — grow light six-role fill', () => {
       'Sunrise switch',
       'Sunrise duration',
     ]);
+  });
+});
+
+// ─── Irrigation tab: flow meters ─────────────────────────────────────────────
+
+describe('Irrigation tab — flow meters', () => {
+  async function mount(): Promise<ConfigDialog> {
+    const el = makeEl();
+    el.hass = { states: { 'sensor.flow': { attributes: {} } }, callService: vi.fn() } as never;
+    el.growspaceOptions = { gs1: 'Growspace 1' };
+    el.devices = [
+      {
+        deviceId: 'gs1',
+        name: 'Growspace 1',
+        irrigationZones: [
+          { id: 'south', name: 'South bench', order: 1 },
+          { id: 'north', name: 'North bench', order: 0 },
+        ],
+      },
+    ] as never;
+    el.currentTab = ConfigTab.IRRIGATION;
+    document.body.appendChild(el);
+    el.open = true;
+    (el as any).envSelectedId = 'gs1';
+    (el as any)._setEnv({ flowMeters: [{ entityId: 'sensor.flow', placement: 'supply' }] });
+    await el.updateComplete;
+    return el;
+  }
+
+  async function tabRoot(el: ConfigDialog): Promise<ShadowRoot> {
+    await el.updateComplete;
+    const tab = el.shadowRoot!.querySelector('config-irrigation-tab') as HTMLElement & {
+      updateComplete: Promise<boolean>;
+    };
+    await tab.updateComplete;
+    return tab.shadowRoot!;
+  }
+
+  afterEach(() => {
+    document.body.querySelectorAll('config-dialog').forEach((el) => el.remove());
+  });
+
+  it("offers the selected growspace's zones as placements, in zone order", async () => {
+    const el = await mount();
+    const select = (await tabRoot(el)).querySelector<HTMLSelectElement>(
+      '[data-meter="sensor.flow"] select'
+    )!;
+    expect([...select.options].map((option) => option.textContent!.trim())).toEqual([
+      'Supply',
+      'North bench',
+      'South bench',
+    ]);
+  });
+
+  it('shows a flow meter refusal until the meters are edited, and no other refusal', async () => {
+    const el = await mount();
+    const alert = async () => (await tabRoot(el)).querySelector('[role="alert"]');
+
+    el.environmentRefusal = { message: 'Temperature sensor is required' };
+    expect(await alert()).toBeNull();
+
+    el.environmentRefusal = { message: 'Flow meter sensor.flow has unsupported water unit None.' };
+    expect((await alert())!.textContent).toContain('Flow meter sensor.flow has unsupported');
+
+    (await tabRoot(el))
+      .querySelector<HTMLButtonElement>('[data-meter="sensor.flow"] button')!
+      .click();
+    expect(await alert()).toBeNull();
   });
 });

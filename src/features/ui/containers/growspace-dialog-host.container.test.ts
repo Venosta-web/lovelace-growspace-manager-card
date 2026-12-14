@@ -718,6 +718,21 @@ describe('GrowspaceDialogHost – _handleEnvironmentWritePlan', () => {
     ]);
     expect(store.refreshData).not.toHaveBeenCalled();
   });
+
+  it("keeps a refused save's message for the CONFIG dialog until the next save", async () => {
+    // Home Assistant rejects a refused service call with a plain object.
+    vi.mocked(mockExecuteEnvironmentWritePlan).mockRejectedValueOnce({
+      code: 'service_validation_error',
+      message: 'At most one flow meter is allowed at supply',
+    });
+    await (el as any)._handleEnvironmentWritePlan([]);
+    expect((el as any)._environmentRefusal).toEqual({
+      message: 'At most one flow meter is allowed at supply',
+    });
+
+    await (el as any)._handleEnvironmentWritePlan([]);
+    expect((el as any)._environmentRefusal).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -22,6 +22,7 @@ function device() {
       soilMoistureMin: 25,
       soilMoistureMax: 60,
       stressThreshold: 0.8,
+      flowMeters: [{ entityId: 'sensor.supply_flow', placement: 'supply' }],
     },
   });
 }
@@ -52,6 +53,9 @@ describe('Shared Environment Draft', () => {
     expect(state.values.soilMoistureMin).toBe(25);
     expect(state.values.soilMoistureMax).toBe(60);
     expect(state.values.stressThreshold).toBe(0.8);
+    expect(state.values.flowMeters).toEqual([
+      { entityId: 'sensor.supply_flow', placement: 'supply' },
+    ]);
     expect(state.dirty.size).toBe(0);
     expect(hasEnvironmentDraftDiverged(state)).toBe(false);
   });
