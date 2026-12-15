@@ -14,12 +14,22 @@ const stageRequirementSchema = z.object({
   min_age: z.number().int().nullable(),
   max_age: z.number().int().nullable(),
 });
+/** An AC Infinity port takes a native intensity in this range. */
+const MIN_ON_LEVEL = 1;
+const MAX_ON_LEVEL = 10;
+const acInfinityPortSchema = z.object({
+  power_entity: z.string(),
+  on_level: z.number().int(),
+});
 const lightSchema = z.object({
+  // A light or switch, or the Active Mode select of an AC Infinity port.
   entity_id: z.string(),
   enabled: z.boolean(),
   windows: z.array(windowSchema),
   // Optional so a backend from before #961, which never sends it, still parses.
   stage_requirement: stageRequirementSchema.nullable().optional(),
+  // Optional so a backend from before #962, which never sends it, still parses.
+  ac_infinity_port: acInfinityPortSchema.nullable().optional(),
 });
 const externalMainLightScheduleSchema = z.object({
   lights_on_time: z.string(),
@@ -37,6 +47,8 @@ const scheduleSchema = z.object({
     z.object({
       light: lightSchema,
       state: z.string(),
+      // The intensity an AC Infinity port reports; absent before #962.
+      reported_level: z.number().int().nullable().optional(),
       active: z.boolean(),
       // Inside a window but held off; absent from a backend before #961.
       in_window: z.boolean().optional(),
@@ -52,6 +64,7 @@ const saveResultSchema = z.object({
 
 export type SupplementalLight = z.infer<typeof lightSchema>;
 export type StageRequirement = z.infer<typeof stageRequirementSchema>;
+export type AcInfinityPortOutput = z.infer<typeof acInfinityPortSchema>;
 export type SupplementalLightSchedule = z.infer<typeof scheduleSchema>;
 export type ExternalMainLightSchedule = z.infer<typeof externalMainLightScheduleSchema>;
 
@@ -89,9 +102,7 @@ export function saveSupplementalLight(
     {
       growspace_id: growspaceId,
       ...(originalEntity && { original_entity: originalEntity }),
-      // Omit an empty requirement: a backend from before #961 refuses the key,
-      // and the current one reads its absence as "no requirement".
-      ...(light && { light: withoutEmptyRequirement(light) }),
+      ...(light && { light: supplementalLightPayload(light) }),
       release_anyway: releaseAnyway,
     },
     saveResultSchema
@@ -122,10 +133,25 @@ export function saveExternalMainLightSchedule(
   );
 }
 
-function withoutEmptyRequirement(light: SupplementalLight): SupplementalLight {
-  if (light.stage_requirement) return light;
-  const { stage_requirement: _omitted, ...rest } = light;
-  return rest;
+/**
+ * The light as it is sent: an empty requirement or port is omitted, because a
+ * backend from before #961 or #962 refuses the key, and the current one reads
+ * its absence as "none".
+ */
+export function supplementalLightPayload(light: SupplementalLight): SupplementalLight {
+  const { stage_requirement, ac_infinity_port, ...rest } = light;
+  return {
+    ...rest,
+    ...(stage_requirement && { stage_requirement }),
+    ...(ac_infinity_port && { ac_infinity_port }),
+  };
+}
+
+/** Why a port on-level cannot be saved, or undefined when it can. */
+export function onLevelProblem(level: number): string | undefined {
+  return Number.isInteger(level) && level >= MIN_ON_LEVEL && level <= MAX_ON_LEVEL
+    ? undefined
+    : `The on-level is a whole number from ${MIN_ON_LEVEL} to ${MAX_ON_LEVEL}.`;
 }
 
 /**

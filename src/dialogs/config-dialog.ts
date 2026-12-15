@@ -80,9 +80,14 @@ import {
   fillAcInfinityActuatorPort,
   fillAcInfinityGrowLightPort,
   deviceIdForModeEntity,
+  listSupplementalPorts,
   type EntityRegistrySnapshot,
   type PortDeviceOption,
+  type SupplementalPortOption,
 } from '../features/config/viewmodels/ac-infinity-port-resolver';
+
+/** The subset of a frontend `hass.devices[id]` entry the dialog reads. */
+type DeviceRegistrySnapshot = Record<string, { name_by_user?: string; name?: string }>;
 import {
   matchesEntityClass,
   type EntityClassFilter,
@@ -1658,6 +1663,28 @@ export class ConfigDialog extends LitElement {
     return outputs;
   }
 
+  private _supplementalPortsMemo?: {
+    registry: EntityRegistrySnapshot;
+    devices: DeviceRegistrySnapshot | undefined;
+    ports: SupplementalPortOption[];
+  };
+
+  /** AC Infinity ports a Supplemental Light can drive, stable while the registries are. */
+  private _supplementalPorts(): SupplementalPortOption[] {
+    const registry = this._entityRegistry;
+    const devices = this._deviceRegistry;
+    const memo = this._supplementalPortsMemo;
+    if (memo?.registry === registry && memo.devices === devices) return memo.ports;
+    const ports = listSupplementalPorts(registry, (id) => this._deviceNameById(id));
+    this._supplementalPortsMemo = { registry, devices, ports };
+    return ports;
+  }
+
+  /** The frontend device registry (`hass.devices`), untyped on the hass type. */
+  private get _deviceRegistry(): DeviceRegistrySnapshot | undefined {
+    return (this.hass as unknown as { devices?: DeviceRegistrySnapshot } | undefined)?.devices;
+  }
+
   /** The frontend entity registry (`hass.entities`), untyped on the hass type. */
   private get _entityRegistry(): EntityRegistrySnapshot {
     return (this.hass as unknown as { entities?: EntityRegistrySnapshot }).entities ?? {};
@@ -1665,12 +1692,7 @@ export class ConfigDialog extends LitElement {
 
   /** Device-registry name for a device id (`name_by_user || name`), falling back to the id. */
   private _deviceNameById(deviceId: string): string {
-    const devices = (
-      this.hass as unknown as {
-        devices?: Record<string, { name_by_user?: string; name?: string }>;
-      }
-    ).devices;
-    const device = devices?.[deviceId];
+    const device = this._deviceRegistry?.[deviceId];
     return device?.name_by_user || device?.name || deviceId;
   }
 
@@ -2335,6 +2357,7 @@ export class ConfigDialog extends LitElement {
               .entityOptions=${this._supplementalOutputs(
                 deps.entityOptions(['light', 'switch'], null)
               )}
+              .portOptions=${this._supplementalPorts()}
               .canEdit=${this.hass?.user?.is_admin ?? false}
               @supplemental-edit-changed=${(
                 event: CustomEvent<SupplementalLightEdit | undefined>

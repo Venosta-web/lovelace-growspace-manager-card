@@ -4,8 +4,10 @@ import { mdiWhiteBalanceSunny } from '@mdi/js';
 import { dialogStyles } from '../../../styles/dialog.styles';
 import {
   describeStageRequirement,
+  onLevelProblem,
   stageRequirementProblem,
   SUPPLEMENTAL_STAGES,
+  type AcInfinityPortOutput,
   type ExternalMainLightSchedule,
   type ExternalMainLightScheduleEdit,
   type StageRequirement,
@@ -13,6 +15,7 @@ import {
   type SupplementalLightEdit,
   type SupplementalLightSchedule,
 } from '../../../slices/growspace/supplemental-lights';
+import type { SupplementalPortOption } from '../viewmodels/ac-infinity-port-resolver';
 import '../../shared/ui/gm-entity-picker';
 import './config-section-header';
 
@@ -32,6 +35,8 @@ const newWindow = (): SupplementalLight['windows'][number] => ({
 });
 
 const DAY_MINUTES = 1440;
+/** A new port starts at full intensity, as a main AC Infinity light does. */
+const DEFAULT_ON_LEVEL = 10;
 
 /** Local clock time of a minute counted from the main cycle's day, with its day. */
 function clockLabel(absolute: number): string {
@@ -65,9 +70,17 @@ function plannedCycle({ lights_on_time, lights_off_time }: ExternalMainLightSche
   return { text: `${clockLabel(on)}–${clockLabel(on + duration)}`, valid: true };
 }
 
+/** What the output reports, with the level a lit AC Infinity port reports. */
+function reportedState(state: string, level: number | null | undefined): string {
+  const lit = state === 'on' && typeof level === 'number';
+  return `Reported ${state}${lit ? ` · level ${level}` : ''}`;
+}
+
 @customElement('supplemental-lights-editor')
 export class SupplementalLightsEditor extends LitElement {
   @property({ attribute: false }) entityOptions: string[] = [];
+  /** AC Infinity ports a light can drive; none hides the output-type choice. */
+  @property({ attribute: false }) portOptions: SupplementalPortOption[] = [];
   @property({ attribute: false }) schedule?: SupplementalLightSchedule;
   @property({ attribute: false }) edit?: SupplementalLightEdit;
   @property({ attribute: false }) externalScheduleEdit?: ExternalMainLightScheduleEdit;
@@ -126,7 +139,8 @@ export class SupplementalLightsEditor extends LitElement {
         gap: 8px;
       }
       .requirement label,
-      .endpoint label {
+      .endpoint label,
+      label.field {
         display: grid;
         gap: 4px;
       }
@@ -137,6 +151,7 @@ export class SupplementalLightsEditor extends LitElement {
       }
       .endpoint input,
       .endpoint select,
+      label.field select,
       .requirement input,
       .requirement select {
         min-width: 0;
@@ -465,6 +480,109 @@ export class SupplementalLightsEditor extends LitElement {
     `;
   }
 
+  private _renderOutput(light: SupplementalLight, saving?: boolean) {
+    const port = light.ac_infinity_port;
+    const picker = html`<gm-entity-picker
+      label="Supplemental light or switch"
+      .value=${light.entity_id}
+      .options=${this.entityOptions}
+      ?disabled=${saving}
+      @entity-picked=${(event: CustomEvent<string>) => this._setLight({ entity_id: event.detail })}
+    ></gm-entity-picker>`;
+    if (!port && !this.portOptions.length) return picker;
+    return html`
+      <label class="field">
+        Output type
+        <select
+          name="output-kind"
+          ?disabled=${saving}
+          @change=${(event: Event) => {
+            const toPort = (event.target as HTMLSelectElement).value === 'ac_infinity';
+            this._setLight({
+              entity_id: '',
+              ac_infinity_port: toPort
+                ? { power_entity: '', on_level: port?.on_level ?? DEFAULT_ON_LEVEL }
+                : null,
+            });
+          }}
+        >
+          <option value="entity" ?selected=${!port}>Home Assistant light or switch</option>
+          <option value="ac_infinity" ?selected=${Boolean(port)}>AC Infinity port</option>
+        </select>
+      </label>
+      ${port ? this._renderPort(light.entity_id, port, saving) : picker}
+    `;
+  }
+
+  private _renderPort(modeEntity: string, port: AcInfinityPortOutput, saving?: boolean) {
+    // A saved port whose device is no longer listed stays selectable as itself.
+    const options =
+      !modeEntity || this.portOptions.some((option) => option.modeEntity === modeEntity)
+        ? this.portOptions
+        : [...this.portOptions, { label: modeEntity, modeEntity, powerEntity: port.power_entity }];
+    const levelProblem = onLevelProblem(port.on_level);
+    return html`
+      <div class="endpoint">
+        <label>
+          AC Infinity port
+          <select
+            name="ac-infinity-port"
+            ?disabled=${saving}
+            @change=${(event: Event) => {
+              const value = (event.target as HTMLSelectElement).value;
+              const option = options.find((item) => item.modeEntity === value);
+              this._setLight({
+                entity_id: value,
+                ac_infinity_port: { ...port, power_entity: option?.powerEntity ?? '' },
+              });
+            }}
+          >
+            <option value="" ?selected=${!modeEntity}>Choose a port</option>
+            ${options.map(
+              (option) =>
+                html`<option
+                  value=${option.modeEntity}
+                  ?selected=${option.modeEntity === modeEntity}
+                >
+                  ${option.label}
+                </option>`
+            )}
+          </select>
+        </label>
+        <label>
+          On-level (1–10)
+          <input
+            type="number"
+            name="on-level"
+            min="1"
+            max="10"
+            step="1"
+            inputmode="numeric"
+            .value=${Number.isNaN(port.on_level) ? '' : String(port.on_level)}
+            ?disabled=${saving}
+            @input=${(event: Event) =>
+              this._setLight({
+                ac_infinity_port: {
+                  ...port,
+                  on_level: (event.target as HTMLInputElement).valueAsNumber,
+                },
+              })}
+          />
+        </label>
+      </div>
+      ${modeEntity
+        ? html`<p class="secondary">Controls ${modeEntity} and ${port.power_entity}.</p>`
+        : nothing}
+      ${levelProblem ? html`<p role="alert">${levelProblem}</p>` : nothing}
+      <p class="secondary">
+        Growspace Manager switches this port On at the on-level and Off at the end of each window,
+        instead of using the port's own schedule. If Home Assistant or the port's connection is lost
+        while the port is on, it stays on until Growspace Manager can command it again, which then
+        applies the current window.
+      </p>
+    `;
+  }
+
   private _renderEdit(edit: SupplementalLightEdit) {
     const { light, original, saving } = edit;
     const windows = light.windows;
@@ -481,16 +599,11 @@ export class SupplementalLightsEditor extends LitElement {
     );
     const requirementValid =
       !light.stage_requirement || !stageRequirementProblem(light.stage_requirement);
+    const port = light.ac_infinity_port;
+    const portValid = !port || (Boolean(port.power_entity) && !onLevelProblem(port.on_level));
     return html`
       <div class="edit" aria-busy=${saving}>
-        <gm-entity-picker
-          label="Supplemental light or switch"
-          .value=${light.entity_id}
-          .options=${this.entityOptions}
-          ?disabled=${saving}
-          @entity-picked=${(event: CustomEvent<string>) =>
-            this._setLight({ entity_id: event.detail })}
-        ></gm-entity-picker>
+        ${this._renderOutput(light, saving)}
         <label class="checkbox-label">
           <input
             type="checkbox"
@@ -564,7 +677,11 @@ export class SupplementalLightsEditor extends LitElement {
               <button
                 class="md3-button filled"
                 type="button"
-                ?disabled=${saving || !light.entity_id || !offsetsValid || !requirementValid}
+                ?disabled=${saving ||
+                !light.entity_id ||
+                !offsetsValid ||
+                !requirementValid ||
+                !portValid}
                 @click=${() => this._save(false)}
               >
                 Save Supplemental Light
@@ -594,6 +711,13 @@ export class SupplementalLightsEditor extends LitElement {
     `;
   }
 
+  /** A port reads as its device name; any other output as its entity id. */
+  private _outputLabel(light: SupplementalLight): string {
+    if (!light.ac_infinity_port) return light.entity_id;
+    const option = this.portOptions.find((item) => item.modeEntity === light.entity_id);
+    return option?.label ?? light.entity_id;
+  }
+
   render() {
     return html`
       <div class="detail-card">
@@ -609,6 +733,7 @@ export class SupplementalLightsEditor extends LitElement {
                       ({
                         light,
                         state,
+                        reported_level: level,
                         active,
                         in_window: inWindow,
                         window,
@@ -617,8 +742,8 @@ export class SupplementalLightsEditor extends LitElement {
                       }) => html`
                         <li class="light-row">
                           <div class="light-heading">
-                            <strong>${light.entity_id}</strong>
-                            <span>Reported ${state}</span>
+                            <strong>${this._outputLabel(light)}</strong>
+                            <span>${reportedState(state, level)}</span>
                             ${this.canEdit
                               ? html`<button
                                   class="md3-button tonal"
@@ -639,6 +764,19 @@ export class SupplementalLightsEditor extends LitElement {
                                 ${window.start}–${window.end}${!active && inWindow
                                   ? ' · held off'
                                   : ''}
+                              </p>`
+                            : nothing}
+                          ${light.ac_infinity_port
+                            ? html`<p class="secondary">
+                                AC Infinity port · on-level ${light.ac_infinity_port.on_level}
+                              </p>`
+                            : nothing}
+                          ${light.ac_infinity_port &&
+                          light.enabled &&
+                          (state === 'unavailable' || state === 'unknown')
+                            ? html`<p class="secondary">
+                                If it was on, it stays on until Growspace Manager can command it
+                                again, then it follows the current window.
                               </p>`
                             : nothing}
                           ${light.stage_requirement

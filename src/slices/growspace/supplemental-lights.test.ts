@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeStageRequirement,
+  onLevelProblem,
   stageRequirementProblem,
+  supplementalLightPayload,
   supplementalOutputOptions,
 } from './supplemental-lights';
 
@@ -51,5 +53,48 @@ describe('Stage Requirement wording', () => {
       );
     }
     expect(stageRequirementProblem({ ...requirement, min_age: 8, max_age: 8 })).toBeUndefined();
+  });
+});
+
+describe('supplementalLightPayload', () => {
+  const windows = [
+    {
+      start: { anchor: 'lights_on' as const, offset_minutes: 0 },
+      end: { anchor: 'lights_off' as const, offset_minutes: 0 },
+    },
+  ];
+
+  it('omits empty optional fields an older integration refuses', () => {
+    expect(
+      supplementalLightPayload({
+        entity_id: 'switch.side',
+        enabled: true,
+        windows,
+        stage_requirement: null,
+        ac_infinity_port: null,
+      })
+    ).toEqual({ entity_id: 'switch.side', enabled: true, windows });
+  });
+
+  it('keeps the port controls of an AC Infinity port', () => {
+    const port = { power_entity: 'number.port_power', on_level: 6 };
+    expect(
+      supplementalLightPayload({
+        entity_id: 'select.port_mode',
+        enabled: true,
+        windows,
+        ac_infinity_port: port,
+      })
+    ).toEqual({ entity_id: 'select.port_mode', enabled: true, windows, ac_infinity_port: port });
+  });
+});
+
+describe('onLevelProblem', () => {
+  it('accepts whole levels from 1 to 10 only', () => {
+    for (const level of [0, 11, 2.5, Number.NaN]) {
+      expect(onLevelProblem(level)).toBe('The on-level is a whole number from 1 to 10.');
+    }
+    expect(onLevelProblem(1)).toBeUndefined();
+    expect(onLevelProblem(10)).toBeUndefined();
   });
 });

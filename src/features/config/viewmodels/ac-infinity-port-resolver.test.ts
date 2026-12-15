@@ -5,6 +5,7 @@ import {
   fillAcInfinityActuatorPort,
   fillAcInfinityGrowLightPort,
   deviceIdForModeEntity,
+  listSupplementalPorts,
 } from './ac-infinity-port-resolver';
 import type { EntityRegistrySnapshot } from './ac-infinity-port-resolver';
 import type { AcInfinityDevice, AcInfinityGrowLight } from '../../../slices/growspace/schema';
@@ -220,5 +221,22 @@ describe('deviceIdForModeEntity', () => {
   it('returns an empty id for a blank or unknown mode entity', () => {
     expect(deviceIdForModeEntity({}, '')).toBe('');
     expect(deviceIdForModeEntity({}, 'select.gone')).toBe('');
+  });
+});
+
+describe('listSupplementalPorts', () => {
+  it('offers only ports that resolve both their mode and power controls', () => {
+    const registry: EntityRegistrySnapshot = {
+      'select.b_mode': entry('ac_infinity', 'b', 'active_mode'),
+      'number.b_power': entry('ac_infinity', 'b', 'on_power'),
+      'select.a_mode': entry('ac_infinity', 'a', 'active_mode'),
+      'number.a_power': entry('ac_infinity', 'a', 'on_power'),
+      'select.c_mode': entry('ac_infinity', 'c', 'active_mode'),
+    };
+    const names: Record<string, string> = { a: 'Tent Port 2', b: 'Tent Port 1', c: 'Port 3' };
+    expect(listSupplementalPorts(registry, (id) => names[id])).toEqual([
+      { label: 'Tent Port 1', modeEntity: 'select.b_mode', powerEntity: 'number.b_power' },
+      { label: 'Tent Port 2', modeEntity: 'select.a_mode', powerEntity: 'number.a_power' },
+    ]);
   });
 });

@@ -182,3 +182,26 @@ export function resolveAcInfinityPort(
   }
   return result;
 }
+
+/** An AC Infinity port a Supplemental Light can drive: its two controls and label. */
+export interface SupplementalPortOption {
+  label: string;
+  modeEntity: string;
+  powerEntity: string;
+}
+
+/**
+ * The ports a Supplemental Light can drive by direct commands: every pickable
+ * port device whose Active Mode select and `on_power` number both resolve.
+ * A port missing either control cannot be switched on at a level, so it is
+ * not offered. Sorted by label, as `listAcInfinityPortDevices` is.
+ */
+export function listSupplementalPorts(
+  registry: EntityRegistrySnapshot,
+  deviceName: (deviceId: string) => string
+): SupplementalPortOption[] {
+  return listAcInfinityPortDevices(registry, deviceName).flatMap(({ id, label }) => {
+    const { mode, power } = resolveAcInfinityPort(registry, id);
+    return mode && power ? [{ label, modeEntity: mode, powerEntity: power }] : [];
+  });
+}
