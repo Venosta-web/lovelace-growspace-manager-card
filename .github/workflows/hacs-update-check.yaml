@@ -92,7 +92,7 @@ jobs:
           cat > compose.hacs-ci.yml <<YAML
           services:
             ha-test:
-              image: homeassistant/home-assistant:$HA_VERSION
+              image: ghcr.io/home-assistant/home-assistant:$HA_VERSION
           YAML
           args=(--tag "$PUBLISHED_TAG" --reset)
           if [[ -n "$FROM_TAG" ]]; then args+=(--from "$FROM_TAG"); fi
