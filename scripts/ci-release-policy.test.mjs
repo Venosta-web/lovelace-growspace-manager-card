@@ -142,7 +142,7 @@ test('HACS and Marketplace update checks follow publishing on both channels and 
   assert.equal(check.on.push, undefined, 'the check never runs outside a publish');
   assert.ok('workflow_call' in check.on, 'the release workflow calls it');
   assert.equal(check.on.workflow_call.inputs.tag.required, true);
-  const strategy = check.jobs['hacs-update-check'].strategy;
+  const { strategy, steps } = check.jobs['hacs-update-check'];
   assert.equal(strategy['fail-fast'], false, 'one replay failing must not cancel the other');
   assert.deepEqual(
     strategy.matrix.include.map(({ manager, 'ha-version': version, artifact }) => [
@@ -155,6 +155,9 @@ test('HACS and Marketplace update checks follow publishing on both channels and 
       ['Marketplace', '2026.12.1', 'marketplace-update-check'],
     ]
   );
+  const replay = steps.find((step) => step.env?.HA_VERSION);
+  assert.equal(replay.env.HA_VERSION, '${{ matrix.ha-version }}');
+  assert.match(replay.run, /^\s*image: ghcr\.io\/home-assistant\/home-assistant:\$HA_VERSION$/m);
 });
 
 test('superseded prereleases are pruned after publishing on both channels', async () => {
