@@ -19,6 +19,7 @@ import type {
   SerializedSubstrateMetrics,
   SetupModules,
 } from '../slices/growspace/schema';
+import type { Calibration } from '../slices/irrigation/calibration';
 import type {
   CropSteeringRecipeValues,
   IrrigationRecipeKind,
@@ -316,6 +317,13 @@ export type {
   SerializedIrrigationTank,
 } from '../slices/irrigation/schema';
 
+/** A flow meter as the card edits it: its sensor, on the supply or on one zone. */
+export interface FlowMeterConfig {
+  entityId: string;
+  /** `supply`, or the ID of the irrigation zone the meter sits on. */
+  placement: string;
+}
+
 export interface IrrigationTank {
   sensorEntity: string;
   name: string;
@@ -465,7 +473,10 @@ export interface EnvironmentAttributes {
   poreEcSensors?: string[];
   runoffEcSensors?: string[];
   drainVolumeSensors?: string[];
-  irrigationFlowSensors?: string[];
+  /** Placed flow meters (GSM#902), in configuration order. */
+  flowMeters?: FlowMeterConfig[];
+  /** The flow meters' sensors, for the Flow Rate metric that reads them. */
+  flowMeterSensors?: string[];
 
   // VPD optimal overrides
   vpdOptimalOverrides?: Record<
@@ -567,6 +578,11 @@ export interface GrowspaceDevice {
   irrigationZones?: SerializedIrrigationZone[];
   /** The shared supply: the zone the pump serves now and the queue, in order. */
   irrigationSupply?: SerializedIrrigationSupply;
+  /**
+   * The growspace's calibration evidence (ADR-0064 item 13); undefined from a
+   * backend that predates it.
+   */
+  calibration?: Calibration;
   /**
    * Whether this growspace's irrigation settings still match the recipe it last
    * had applied. `null`/undefined means the question does not apply — no recipe

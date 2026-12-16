@@ -256,7 +256,11 @@ export class GrowspaceAdapter {
       poreEcSensors: environment?.pore_ec_sensors,
       runoffEcSensors: environment?.runoff_ec_sensors,
       drainVolumeSensors: environment?.drain_volume_sensors,
-      irrigationFlowSensors: environment?.irrigation_flow_sensors,
+      flowMeters: environment?.flow_meters?.map((meter) => ({
+        entityId: meter.entity_id,
+        placement: meter.placement,
+      })),
+      flowMeterSensors: environment?.flow_meters?.map((meter) => meter.entity_id),
       vpdOptimalOverrides: environment?.vpd_optimal_overrides ?? {},
       lstOffset: environment?.lst_offset,
       stressThreshold: environment?.stress_threshold ?? null,
@@ -585,6 +589,7 @@ export class GrowspaceAdapter {
       irrigationRecipes,
       irrigationZones: irrigation?.zones,
       irrigationSupply: irrigation?.supply,
+      calibration: wsData?.calibration,
       irrigationPrograms,
       irrigationProgram,
       // `?? null` keeps "the backend omitted the key" and "the question does not

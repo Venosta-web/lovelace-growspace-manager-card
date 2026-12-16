@@ -344,7 +344,7 @@ export function computeEnvSnapshot(device: GrowspaceDevice, hassStates: HassStat
   const poreEc = _resolveSensors(undefined, envAttrs?.poreEcSensors, hassStates);
   const runoffEc = _resolveSensors(undefined, envAttrs?.runoffEcSensors, hassStates);
   const drainVolume = _resolveSensors(undefined, envAttrs?.drainVolumeSensors, hassStates);
-  const irrigationFlow = _resolveSensors(undefined, envAttrs?.irrigationFlowSensors, hassStates);
+  const irrigationFlow = _resolveSensors(undefined, envAttrs?.flowMeterSensors, hassStates);
   const power = _resolveSensors(undefined, envAttrs?.powerSensors, hassStates);
   const energy = _resolveSensors(undefined, envAttrs?.energySensors, hassStates);
 
@@ -496,7 +496,10 @@ export function computeSubareaEnvSnapshot(
     poreEc: _aggregate(ec.pore_ec_sensors ?? [], hassStates),
     runoffEc: _aggregate(ec.runoff_ec_sensors ?? [], hassStates),
     drainVolume: _aggregate(ec.drain_volume_sensors ?? [], hassStates),
-    irrigationFlow: _aggregate(ec.irrigation_flow_sensors ?? [], hassStates),
+    irrigationFlow: _aggregate(
+      (ec.flow_meters ?? []).map((meter) => meter.entity_id),
+      hassStates
+    ),
     power: _aggregate(ec.power_sensors ?? [], hassStates),
     energy: _aggregate(ec.energy_sensors ?? [], hassStates),
   };

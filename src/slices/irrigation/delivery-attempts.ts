@@ -19,6 +19,7 @@
 
 import { z } from 'zod';
 import { hassCall } from '../../services/hass-call';
+import { CalibrationZoneSchema } from './calibration';
 
 const instant = z.string().nullable();
 
@@ -96,17 +97,7 @@ export const DeliveryAttemptsDaySchema = z.object({
   ends_at: z.string(),
   attempts: z.array(DeliveryAttemptSchema),
   // Each zone's Calibration Confidence as it stands now (ADR-0064 item 13).
-  calibration: z.object({
-    zones: z.array(
-      z.object({
-        zone_id: z.string(),
-        stage: z.string(),
-        evidence_count: z.number(),
-        median_ratio: z.number().nullable(),
-        meter: z.string().nullable(),
-      })
-    ),
-  }),
+  calibration: z.object({ zones: z.array(CalibrationZoneSchema) }),
 });
 
 export type DeliveryAttemptsDay = z.infer<typeof DeliveryAttemptsDaySchema>;

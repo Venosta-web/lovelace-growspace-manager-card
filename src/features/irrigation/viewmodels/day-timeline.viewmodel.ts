@@ -33,6 +33,7 @@ import {
   type ZoneCharge,
 } from '../../../slices/irrigation/delivery-attempts';
 import {
+  confidenceLabel,
   deriveZoneHeadline,
   orderedZones,
   type OrderedZone,
@@ -415,10 +416,7 @@ function ticks(d: Day, text: ZoneText) {
 
 function calibration(day: DeliveryAttemptsDay, zoneId: string | null): string {
   const found = day.calibration.zones.find((zone) => zone.zone_id === zoneId);
-  if (!found) return 'Not reported';
-  const stage = found.stage.charAt(0).toUpperCase() + words(found.stage.slice(1));
-  const n = found.evidence_count;
-  return `${stage} · ${n} ${n === 1 ? 'sample' : 'samples'}`;
+  return found ? confidenceLabel(found) : 'Not reported';
 }
 
 function volume(attempt: Attempt): string {

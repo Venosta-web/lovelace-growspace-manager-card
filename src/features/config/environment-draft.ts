@@ -1,5 +1,6 @@
 /** Shared Environment Draft lifecycle: complete values, write intent, and divergence. */
 import type { GrowspaceDevice, SensorGroup } from '../../types';
+import type { FlowMeterConfig } from '../../services/types';
 import { bandSavePayload } from './moisture-band';
 import type { LightLeakConfig } from '../../slices/subarea/schema';
 import type {
@@ -55,7 +56,8 @@ export interface EnvironmentDraft {
   poreEcSensors: string[];
   runoffEcSensors: string[];
   drainVolumeSensors: string[];
-  irrigationFlowSensors: string[];
+  /** Placed flow meters; a row always has a sensor and a placement. */
+  flowMeters: FlowMeterConfig[];
   powerSensors: string[];
   energySensors: string[];
 
@@ -138,7 +140,7 @@ function defaultEnvironmentDraft(): EnvironmentDraft {
     poreEcSensors: [],
     runoffEcSensors: [],
     drainVolumeSensors: [],
-    irrigationFlowSensors: [],
+    flowMeters: [],
     powerSensors: [],
     energySensors: [],
     sensorGroups: [],
@@ -274,7 +276,7 @@ function envDraftFromDevice(device: GrowspaceDevice): EnvironmentDraft {
     poreEcSensors: attrs.poreEcSensors ?? [],
     runoffEcSensors: attrs.runoffEcSensors ?? [],
     drainVolumeSensors: attrs.drainVolumeSensors ?? [],
-    irrigationFlowSensors: attrs.irrigationFlowSensors ?? [],
+    flowMeters: attrs.flowMeters ?? [],
     powerSensors: attrs.powerSensors ?? [],
     energySensors: attrs.energySensors ?? [],
     sensorGroups: attrs.sensorGroups ?? [],
@@ -384,7 +386,7 @@ const FIELD_OWNERSHIP = {
   poreEcSensors: 'buffered',
   runoffEcSensors: 'buffered',
   drainVolumeSensors: 'buffered',
-  irrigationFlowSensors: 'buffered',
+  flowMeters: 'buffered',
   powerSensors: 'buffered',
   energySensors: 'buffered',
   sensorGroups: 'buffered',

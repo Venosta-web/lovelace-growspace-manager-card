@@ -31,6 +31,8 @@ import type { ZoneScopeViewModel } from '../viewmodels/zone-scope.viewmodel';
 import './irrigation-zone-scope';
 import type { WholeTentViewModel } from '../viewmodels/whole-tent.viewmodel';
 import './irrigation-whole-tent';
+import type { CalibrationViewModel } from '../viewmodels/calibration.viewmodel';
+import './irrigation-calibration';
 import type { DayTimelineViewModel } from '../viewmodels/day-timeline.viewmodel';
 import './irrigation-day-timeline';
 
@@ -42,6 +44,8 @@ export class IrrigationOverviewTab extends LitElement {
   @property({ attribute: false }) zoneScope: ZoneScopeViewModel | null = null;
   /** The Whole tent's Pump card and Zones list; null on a zone's scope or with one zone. */
   @property({ attribute: false }) wholeTent: WholeTentViewModel | null = null;
+  /** The growspace's calibration evidence; null on a zone's scope or with none. */
+  @property({ attribute: false }) calibration: CalibrationViewModel | null = null;
   /** The day timeline of the chosen scope; null with one zone. */
   @property({ attribute: false }) dayTimeline: DayTimelineViewModel | null = null;
   @property({ attribute: false }) pendingReplay: string | null = null;
@@ -177,6 +181,9 @@ export class IrrigationOverviewTab extends LitElement {
         : nothing}
       ${this.dayTimeline
         ? html`<irrigation-day-timeline .vm=${this.dayTimeline}></irrigation-day-timeline>`
+        : nothing}
+      ${this.calibration
+        ? html`<irrigation-calibration .vm=${this.calibration}></irrigation-calibration>`
         : nothing}`;
     if (this.zoneScope?.hidesGrowspaceDiagnostics) {
       return html`${this._renderSafetyBanners()}${zones}`;

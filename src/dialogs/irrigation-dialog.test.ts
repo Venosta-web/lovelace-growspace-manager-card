@@ -3176,6 +3176,57 @@ describe('IrrigationDialog – Irrigation Zone scope', () => {
     });
   });
 
+  describe('calibration', () => {
+    const CALIBRATION = {
+      zones: [
+        {
+          zone_id: 'left',
+          stage: 'verified',
+          evidence_count: 5,
+          median_ratio: 1,
+          meter: 'sensor.m',
+        },
+        {
+          zone_id: 'right',
+          stage: 'disputed',
+          evidence_count: 6,
+          median_ratio: 1.3,
+          meter: 'sensor.m',
+        },
+      ],
+      tank_pump_disagreement: { state: 'clear', raised_on: null, message: null, days: [] },
+      unattributed_flow: [],
+    };
+
+    async function calibrationCard(el: IrrigationDialog) {
+      const card = (await overviewRoot(el)).querySelector('irrigation-calibration') as LitElement;
+      await card?.updateComplete;
+      return card?.shadowRoot?.querySelector('[data-card="calibration"]') ?? null;
+    }
+
+    it('shows the growspace calibration on Whole tent, and the stage on a zone card', async () => {
+      const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right')], {
+        calibration: CALIBRATION,
+      });
+      expect(normalize((await calibrationCard(el))?.textContent)).toContain(
+        'Right Disputed · 6 samples'
+      );
+
+      // Whole tent · Left · Right
+      (await scopeControl(el))!.shadowRoot!.querySelectorAll('button')[2].click();
+      await el.updateComplete;
+      expect(await calibrationCard(el)).toBeNull();
+      expect(normalize((await zonePanel(el)).querySelector('.zone-card')?.textContent)).toContain(
+        'Disputed · 6 samples'
+      );
+    });
+
+    it('shows no calibration card for a backend without the block', async () => {
+      const el = await mountZones([zoneOf('left', 'Left'), zoneOf('right', 'Right')]);
+      expect(await calibrationCard(el)).toBeNull();
+    });
+  });
+
   describe('day timeline', () => {
     const DAY = {
       growspace_id: 'gs1',

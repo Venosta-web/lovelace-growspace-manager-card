@@ -509,7 +509,6 @@ describe('ConfigDialog - Branch Coverage Expansion', () => {
     (element as any).envPoreEcSensors = ['sensor.pore_ec'];
     (element as any).envRunoffEcSensors = ['sensor.runoff_ec'];
     (element as any).envDrainVolumeSensors = ['sensor.drain'];
-    (element as any).envIrrigationFlowSensors = ['sensor.flow'];
     (element as any).envPowerSensors = ['sensor.power'];
     (element as any).envEnergySensors = ['sensor.energy'];
     await element.updateComplete;

@@ -47,7 +47,7 @@ import {
   removeEnvironment,
 } from '../../../slices/growspace';
 import { saveNotificationSettings } from '../../../slices/notification';
-import { withToast, showError, showToast, closeDialog } from '../../../slices/ui';
+import { withToast, showError, showToast, closeDialog, toUserMessage } from '../../../slices/ui';
 import {
   mountedDialogPortals$,
   portalOwnsDialog,
@@ -148,6 +148,8 @@ export class GrowspaceDialogHost extends LitElement {
   private _dataChangeTimeout?: any;
   private _geneticsLoaded = false;
   @state() private _addPlantsLibraryError = '';
+  /** Why the backend refused the CONFIG dialog's last environment save. */
+  @state() private _environmentRefusal: { message: string } | null = null;
   /** Dialog chunks that failed to load, by chunk name. Terminal until reload. */
   @state() private _missingDialogChunks: ReadonlySet<string> = new Set();
   private _loadingDialogChunks = new Set<string>();
@@ -1150,7 +1152,11 @@ export class GrowspaceDialogHost extends LitElement {
         .scrollToField=${dialogState.scrollToField}
         .growspaceId=${dialogState.growspaceId}
         .growspaceOptions=${growspaceOptions}
-        @close=${() => this._closeDialogIfActive('CONFIG')}
+        .environmentRefusal=${this._environmentRefusal}
+        @close=${() => {
+          this._environmentRefusal = null;
+          this._closeDialogIfActive('CONFIG');
+        }}
         @add-growspace-submit=${async (e: CustomEvent) => {
           if (!this.store) return;
           if (!e.detail.name) {
@@ -1225,8 +1231,16 @@ export class GrowspaceDialogHost extends LitElement {
   }
 
   private async _handleEnvironmentWritePlan(plan: EnvironmentWritePlan) {
+    this._environmentRefusal = null;
     try {
       await executeEnvironmentWritePlan(plan, createEnvironmentChangeAdapter());
+    } catch (e: unknown) {
+      // The backend's refusal, kept for the dialog to show beside its fields.
+      this._environmentRefusal = { message: toUserMessage(e) };
+      showError(e, 'Failed to configure environment');
+      return;
+    }
+    try {
       if (!this.store) throw new Error('Growspace store is unavailable');
       await this.store.refreshData();
       showToast('Environment configured successfully!', 'success');

@@ -175,11 +175,22 @@ const irrigationVm = () => ({
     irrigationField('feedEcSensors'),
     irrigationField('runoffEcSensors'),
     irrigationField('drainVolumeSensors'),
-    irrigationField('irrigationFlowSensors'),
     irrigationField('powerSensors'),
     irrigationField('energySensors'),
   ],
   substrate: [irrigationField('bulkEcSensors'), irrigationField('poreEcSensors')],
+  flowMeters: {
+    rows: [
+      {
+        entityId: LONG_ENTITY,
+        placement: 'supply',
+        placementOptions: [{ value: 'supply', label: 'Supply' }],
+      },
+    ],
+    addOptions: [],
+    nextPlacement: null,
+    refusal: null,
+  },
 });
 
 const tanksVm = () => ({

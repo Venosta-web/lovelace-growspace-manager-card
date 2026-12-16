@@ -272,9 +272,17 @@ const WS_ERROR_MESSAGES: Record<string, string> = {
   internal_error: 'Internal error',
 };
 
-function toUserMessage(e: unknown): string {
+/**
+ * A failure as the grower should read it. Home Assistant rejects a refused
+ * service call with a plain `{ code, message }` object rather than an Error,
+ * and that message is the backend's own explanation, so it is kept.
+ */
+export function toUserMessage(e: unknown): string {
   if (e instanceof WSError) return WS_ERROR_MESSAGES[e.code] ?? e.message;
   if (e instanceof Error) return e.message;
+  if (typeof e === 'object' && e !== null && 'message' in e && typeof e.message === 'string') {
+    return e.message;
+  }
   return 'Unknown error';
 }
 

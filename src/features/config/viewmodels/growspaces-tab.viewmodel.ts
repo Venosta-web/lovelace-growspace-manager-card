@@ -125,7 +125,7 @@ function environmentRemovalImpact(draft: EnvironmentDraft): EnvironmentRemovalIm
     ...draft.poreEcSensors,
     ...draft.runoffEcSensors,
     ...draft.drainVolumeSensors,
-    ...draft.irrigationFlowSensors,
+    ...draft.flowMeters.map((meter) => meter.entityId),
     ...draft.powerSensors,
     ...draft.energySensors,
     ...draft.lungroomTempSensors,

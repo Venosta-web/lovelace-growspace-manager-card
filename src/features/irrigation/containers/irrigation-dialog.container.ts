@@ -112,6 +112,11 @@ import {
   createWholeTentViewModel,
   type WholeTentViewModel,
 } from '../viewmodels/whole-tent.viewmodel';
+// The growspace's calibration evidence (growspace_manager ADR-0064 item 13).
+import {
+  createCalibrationViewModel,
+  type CalibrationViewModel,
+} from '../viewmodels/calibration.viewmodel';
 // The day timeline: one lane per zone and the cap lane (growspace_manager ADR-0066 item 3).
 import {
   createDayTimelineViewModel,
@@ -389,6 +394,12 @@ export class IrrigationDialog extends LitElement {
     this._zoneText
   );
   private _wholeTentVmController = new StoreController(this, this._wholeTentVm);
+  private _calibrationVm: ReadableAtom<CalibrationViewModel | null> = createCalibrationViewModel(
+    this._deviceAtom,
+    this._zoneScopeAtom,
+    this._zoneText
+  );
+  private _calibrationVmController = new StoreController(this, this._calibrationVm);
   /** The day timeline's selected attempt; null shows who spent the cap. */
   private _timelineSelectionAtom = atom<string | null>(null);
   /** Now, to the minute: the timeline's now line and a running shot's reach. */
@@ -1816,6 +1827,7 @@ export class IrrigationDialog extends LitElement {
           .vm=${this._overviewVmController.value}
           .zoneScope=${this._zoneScopeVmController.value}
           .wholeTent=${this._wholeTentVmController.value}
+          .calibration=${this._calibrationVmController.value}
           .dayTimeline=${this._dayTimelineVmController.value}
           .pendingReplay=${this._pendingReplay}
           @timeline-select=${this._onTimelineSelect}

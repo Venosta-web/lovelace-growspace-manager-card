@@ -187,7 +187,7 @@ describe('Growspace Zod Schemas', () => {
           pore_ec_sensors: [],
           runoff_ec_sensors: [],
           drain_volume_sensors: [],
-          irrigation_flow_sensors: [],
+          flow_meters: [],
           humidifier_thresholds: {},
           dehumidifier_thresholds: {},
           vpd_optimal_overrides: {},
@@ -296,6 +296,88 @@ describe('Growspace Zod Schemas', () => {
       });
       expect(parsed.environment.stress_threshold).toBe(0.7);
       expect(parsed.environment.mold_threshold).toBeNull();
+    });
+
+    describe('flow meters (GSM#902)', () => {
+      it('keeps each meter with its placement', () => {
+        const parsed = GrowspaceAPIResponseSchema.parse({
+          environment: {
+            flow_meters: [
+              { entity_id: 'sensor.supply_flow', placement: 'supply' },
+              { entity_id: 'sensor.zone_flow', placement: 'north' },
+            ],
+          },
+        });
+        expect(parsed.environment.flow_meters).toEqual([
+          { entity_id: 'sensor.supply_flow', placement: 'supply' },
+          { entity_id: 'sensor.zone_flow', placement: 'north' },
+        ]);
+      });
+
+      it('still accepts the retired irrigation_flow_sensors an older backend sends', () => {
+        const parsed = GrowspaceAPIResponseSchema.parse({
+          environment: { irrigation_flow_sensors: ['sensor.old_flow'] },
+        });
+        expect(parsed.environment.flow_meters).toEqual([]);
+      });
+    });
+
+    describe('calibration (ADR-0064 item 13)', () => {
+      const calibration = {
+        zones: [
+          {
+            zone_id: 'default',
+            stage: 'verified',
+            evidence_count: 5,
+            median_ratio: 1.02,
+            meter: 'sensor.zone_flow',
+          },
+          {
+            zone_id: 'north',
+            stage: 'unverified',
+            evidence_count: 0,
+            median_ratio: null,
+            meter: null,
+          },
+        ],
+        tank_pump_disagreement: {
+          state: 'raised',
+          raised_on: '2026-08-10',
+          message: 'The tank dropped 12.4 L yesterday; the pump delivered 8.1 L (35% less).',
+          days: [
+            {
+              date: '2026-08-10',
+              tank_drop_l: 12.4,
+              hand_watering_l: 0,
+              pump_l: 8.1,
+              verdict: 'disagrees',
+            },
+          ],
+        },
+        unattributed_flow: [
+          {
+            entity_id: 'sensor.supply_flow',
+            placement: 'supply',
+            days: [{ date: '2026-08-10', unattributed_l: 0.84 }],
+          },
+        ],
+      };
+
+      it('keeps every part of the block', () => {
+        expect(GrowspaceAPIResponseSchema.parse({ calibration }).calibration).toEqual(calibration);
+      });
+
+      it('leaves the block undefined when an older backend omits it', () => {
+        expect(GrowspaceAPIResponseSchema.parse({}).calibration).toBeUndefined();
+      });
+
+      it('accepts a block from before zones and Unattributed Flow were added', () => {
+        const parsed = GrowspaceAPIResponseSchema.parse({
+          calibration: { tank_pump_disagreement: calibration.tank_pump_disagreement },
+        });
+        expect(parsed.calibration?.zones).toBeUndefined();
+        expect(parsed.calibration?.unattributed_flow).toBeUndefined();
+      });
     });
 
     describe('subareas (top-level payload key)', () => {

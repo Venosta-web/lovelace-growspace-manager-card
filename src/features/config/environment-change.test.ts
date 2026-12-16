@@ -80,6 +80,27 @@ describe('Environment command adapter', () => {
     expect(payload).not.toHaveProperty('mold_threshold');
   });
 
+  it('sends flow meters as entity and placement, and an emptied list as a clear', async () => {
+    const calls: string[] = [];
+    const placed = editEnvironmentDraft(validState(), {
+      flowMeters: [
+        { entityId: 'sensor.supply_flow', placement: 'supply' },
+        { entityId: 'sensor.north_flow', placement: 'north' },
+      ],
+    });
+    await executeEnvironmentWritePlan(successfulPlan(placed), recorder(calls));
+    expect(JSON.parse(calls[0].slice('environment:'.length)).flow_meters).toEqual([
+      { entity_id: 'sensor.supply_flow', placement: 'supply' },
+      { entity_id: 'sensor.north_flow', placement: 'north' },
+    ]);
+
+    await executeEnvironmentWritePlan(
+      successfulPlan(editEnvironmentDraft(placed, { flowMeters: [] })),
+      recorder(calls)
+    );
+    expect(JSON.parse(calls[1].slice('environment:'.length)).flow_meters).toEqual([]);
+  });
+
   it('executes exhaust second', async () => {
     const calls: string[] = [];
     const state = editEnvironmentDraft(validState(), {
