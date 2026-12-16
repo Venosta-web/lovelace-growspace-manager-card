@@ -8,7 +8,7 @@
  *
  * The [[Zone Headline]] is derived here and stored nowhere. It reads only the
  * zone's own facts, with one precedence: holding or replaying, then
- * substituting, then watering, then queued, then steering. Holds that stop the
+ * substituting, then watering, then queued, then the schedule mode. Holds that stop the
  * whole growspace (the cap, a Fault, the emergency stop, an operator hold) are
  * never read off a zone — they show once, on the safety chip — because stamping
  * the cap on every zone hid the one that was also replaying on a failed probe.
@@ -32,7 +32,8 @@ type ZoneHeadlineKind =
   | 'substituting'
   | 'watering'
   | 'queued'
-  | 'steering';
+  | 'steering'
+  | 'timed';
 
 export type ZoneTone = 'error' | 'warning' | 'info';
 
@@ -40,7 +41,7 @@ export type ZoneTone = 'error' | 'warning' | 'info';
 export interface ZoneHeadline {
   kind: ZoneHeadlineKind;
   label: string;
-  /** ▲ for a warning or fault, ● for watering or queued, nothing when steering. */
+  /** ▲ for a warning or fault, ● for watering or queued, nothing for the schedule mode. */
   glyph: '▲' | '●' | null;
   tone: ZoneTone | null;
 }
@@ -77,12 +78,17 @@ interface ZoneScopeOption {
   status: string | null;
 }
 
-export interface ZoneStatusCard {
+export interface ZoneTiming {
+  /** A timed zone can still report a default P2 and target. Neither is active. */
+  phase: string | null;
+  timedCount?: number;
+}
+
+export interface ZoneStatusCard extends ZoneTiming {
   zoneId: string;
   zoneName: string;
   color: string;
   headline: ZoneHeadline;
-  phase: string;
   vwc: string;
   /** Which probe the VWC came from, naming a standing-in witness. */
   vwcSource: string | null;
@@ -131,6 +137,7 @@ const HEADLINES: Record<ZoneHeadlineKind, Omit<ZoneHeadline, 'kind'>> = {
   watering: { label: 'Watering now', glyph: '●', tone: 'info' },
   queued: { label: 'Waiting for pump', glyph: '●', tone: 'info' },
   steering: { label: 'Steering', glyph: null, tone: null },
+  timed: { label: 'Timed schedule', glyph: null, tone: null },
 };
 
 const UNRESPONSIVE = 'probe_unresponsive';
@@ -178,7 +185,7 @@ function headlineKind(
   if (zone.witness_substitution) return 'substituting';
   if (supply?.open_zone_id === zone.id || zone.state === 'running') return 'watering';
   if (supply?.claims.some((claim) => claim.zone_id === zone.id)) return 'queued';
-  return 'steering';
+  return isTimedZone(zone) ? 'timed' : 'steering';
 }
 
 function controlProbe(zone: SerializedIrrigationZone) {
@@ -287,9 +294,18 @@ export function deriveZoneBanner(
   return body ? { zoneId: zone.id, zoneName, ...body } : null;
 }
 
-/** A zone's steering phase as the card names it: the wire's `p2` reads P2. */
-export const zonePhase = (zone: SerializedIrrigationZone): string =>
-  zone.active_steering_phase?.toUpperCase() ?? '—';
+/** Older payloads may only identify a timed zone by its saved times. */
+function isTimedZone(zone: SerializedIrrigationZone): boolean {
+  return zone.irrigation_strategy
+    ? !zone.irrigation_strategy.enabled
+    : zone.irrigation_config !== undefined;
+}
+
+export function zoneTiming(zone: SerializedIrrigationZone): ZoneTiming {
+  return isTimedZone(zone)
+    ? { phase: null, timedCount: zone.irrigation_config?.irrigation_times.length }
+    : { phase: zone.active_steering_phase?.toUpperCase() ?? '—' };
+}
 
 /** A zone's Calibration Confidence and its sample count, as every irrigation surface says it. */
 export function confidenceLabel(zone: CalibrationZone): string {
@@ -326,7 +342,7 @@ function deriveStatusCard(
     zoneName,
     color,
     headline: deriveZoneHeadline(zone, device.irrigationSupply),
-    phase: zonePhase(zone),
+    ...zoneTiming(zone),
     vwc: percent(zone.vwc),
     vwcSource,
     target: percent(zone.irrigation_strategy?.target_vwc_percent),

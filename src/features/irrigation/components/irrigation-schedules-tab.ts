@@ -61,6 +61,31 @@ export class IrrigationSchedulesTab extends LitElement {
         display: block;
       }
       /* ── Schedules tab — copied from irrigation-dialog ── */
+      .zone-plan {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        padding: 14px 0;
+        width: 100%;
+        border: 0;
+        border-bottom: 1px solid var(--divider-color);
+        background: transparent;
+        font: inherit;
+        text-align: left;
+        color: inherit;
+        cursor: pointer;
+        font-variant-numeric: tabular-nums;
+      }
+      .zone-plan strong {
+        border-inline-start: 4px solid;
+        padding-inline-start: 8px;
+        flex: 1 1 8rem;
+        overflow-wrap: anywhere;
+      }
+      .zone-plan:hover {
+        color: var(--gm-primary-color);
+      }
       .timeline-track {
         position: relative;
         height: 96px;
@@ -351,6 +376,24 @@ export class IrrigationSchedulesTab extends LitElement {
     const vm = this.vm;
     const isCropSteering = vm?.isCropSteering ?? false;
     return html`
+      ${vm?.zoneSchedules
+        ? html`<section class="detail-card">
+            <h3 style="margin:0;">Irrigation schedules</h3>
+            <p>Select a zone to view its schedule.</p>
+            ${vm.zoneSchedules.map(
+              (plan) => html`
+                <button
+                  type="button"
+                  class="zone-plan"
+                  @click=${() => this._emit('zone-scope-change', { zoneId: plan.id })}
+                >
+                  <strong style="border-color:${plan.color}">${plan.name}</strong>
+                  <span>${plan.summary}</span>
+                </button>
+              `
+            )}
+          </section>`
+        : nothing}
       ${isCropSteering
         ? html`
             <div class="info-banner banner-cs">
@@ -360,24 +403,28 @@ export class IrrigationSchedulesTab extends LitElement {
               <div>
                 <strong>Crop Steering is active</strong> — irrigation cycles are computed
                 automatically from VWC targets.
-                <a
-                  href="#"
-                  style="color:var(--gm-primary-color);margin-left:4px;"
-                  @click=${(e: Event) => {
-                    e.preventDefault();
-                    this._emit('schedules-open-steering');
-                  }}
-                  >Open Crop Steering →</a
-                >
+                ${vm.zoneId
+                  ? nothing
+                  : html`<a
+                      href="#"
+                      style="color:var(--gm-primary-color);margin-left:4px;"
+                      @click=${(e: Event) => {
+                        e.preventDefault();
+                        this._emit('schedules-open-steering');
+                      }}
+                      >Open Crop Steering →</a
+                    >`}
               </div>
             </div>
             ${vm?.cropSteering ? this._renderCropSteeringSchedule(vm.cropSteering) : nothing}
           `
         : vm?.irrigationSection
           ? this._renderScheduleSection(vm.irrigationSection)
-          : nothing}
+          : vm?.zoneId
+            ? html`<p>Schedule unavailable</p>`
+            : nothing}
       ${vm?.drainSection ? this._renderScheduleSection(vm.drainSection) : nothing}
-      ${!isCropSteering
+      ${!isCropSteering && !vm?.zoneId && !vm?.zoneSchedules
         ? html`
             <div class="info-banner nudge-card">
               <svg
@@ -452,19 +499,25 @@ export class IrrigationSchedulesTab extends LitElement {
           <crop-steering-day-chart
             .device=${this.vm.device}
             .strategyOverride=${this.vm.steeringDraft}
+            .hideGrowspaceHistory=${this.vm.hideGrowspaceHistory ?? false}
           ></crop-steering-day-chart>
 
           <!-- Legend: flags missing sensors only — the readout above already
                supplies the color-to-trace mapping for configured metrics -->
           <div class="cs-legend">
-            ${!cs.hasPoreEc
+            ${this.vm.hideGrowspaceHistory
+              ? html`<span
+                  >Schedule projection only. Sensor history is unavailable for this zone.</span
+                >`
+              : nothing}
+            ${!this.vm.hideGrowspaceHistory && !cs.hasPoreEc
               ? html`
                   <span class="cs-leg-chip" style="opacity:0.4;">
                     Pore EC not configured — add it in Environment Settings
                   </span>
                 `
               : ''}
-            ${!cs.hasBulkEc
+            ${!this.vm.hideGrowspaceHistory && !cs.hasBulkEc
               ? html`
                   <span class="cs-leg-chip" style="opacity:0.4;">
                     Bulk EC not configured — add it in Environment Settings
@@ -634,7 +687,7 @@ export class IrrigationSchedulesTab extends LitElement {
                     `
                   : nothing}
                 ${t.timeStr.substring(0, 5)}
-                <span class="chip-dur">· ${Math.max(1, Math.round(dur / 60))}m</span>
+                <span class="chip-dur">· ${dur % 60 === 0 ? `${dur / 60}m` : `${dur}s`}</span>
                 <button
                   class="chip-remove"
                   @click=${(e: Event) => {

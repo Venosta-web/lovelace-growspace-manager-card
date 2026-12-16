@@ -303,18 +303,25 @@ export class IrrigationZonePanel extends LitElement {
         >
       </div>
       <dl class="facts">
-        <div>
-          <dt>Phase</dt>
-          <dd>${card.phase}</dd>
-        </div>
+        ${card.phase === null
+          ? html`<div>
+              <dt>Times per day</dt>
+              <dd>${card.timedCount ?? '—'}</dd>
+            </div>`
+          : html`<div>
+              <dt>Phase</dt>
+              <dd>${card.phase}</dd>
+            </div>`}
         <div>
           <dt>VWC${card.vwcSource ? ` (${card.vwcSource})` : ''}</dt>
           <dd>${card.vwc}</dd>
         </div>
-        <div>
-          <dt>Target</dt>
-          <dd>${card.target}</dd>
-        </div>
+        ${card.phase === null
+          ? nothing
+          : html`<div>
+              <dt>Target</dt>
+              <dd>${card.target}</dd>
+            </div>`}
         <div>
           <dt>Calibration Confidence</dt>
           <dd class="small">${card.calibration}</dd>

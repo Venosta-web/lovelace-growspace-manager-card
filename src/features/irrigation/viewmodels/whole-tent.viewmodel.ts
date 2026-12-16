@@ -30,7 +30,8 @@ import {
   deriveZoneHeadline,
   orderedZones,
   percent,
-  zonePhase,
+  zoneTiming,
+  type ZoneTiming,
   type OrderedZone,
   type ZoneHeadline,
   type ZoneText,
@@ -74,11 +75,10 @@ interface PumpCardViewModel {
   meter: { label: string; segments: MeterSegment[] };
 }
 
-export interface ZoneRow {
+export interface ZoneRow extends ZoneTiming {
   zoneId: string;
   name: string;
   color: string;
-  phase: string;
   vwc: string;
   /** "—" until the day's attempts are read. */
   litersToday: string;
@@ -258,7 +258,7 @@ export function createWholeTentViewModel(
         zoneId: zone.id,
         name,
         color,
-        phase: zonePhase(zone),
+        ...zoneTiming(zone),
         vwc: percent(zone.vwc),
         litersToday: charged ? liters(charged.get(zone.id)?.liters ?? 0) : '—',
         headline: deriveZoneHeadline(zone, supply),

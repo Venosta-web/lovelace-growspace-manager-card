@@ -146,7 +146,15 @@ describe('deriveZoneHeadline – precedence', () => {
       ...degraded('unavailable'),
       irrigation_strategy: { ...zone().irrigation_strategy!, enabled: false },
     });
-    expect(deriveZoneHeadline(z, IDLE_SUPPLY).kind).toBe('steering');
+    expect(deriveZoneHeadline(z, IDLE_SUPPLY)).toEqual({
+      kind: 'timed',
+      label: 'Timed schedule',
+      glyph: null,
+      tone: null,
+    });
+    expect(deriveZoneBanner(z, IDLE_SUPPLY, TEXT)).toBeNull();
+    expect(deriveZoneHeadline(z, watering(z.id)).kind).toBe('watering');
+    expect(deriveZoneHeadline(z, queued(z.id)).kind).toBe('queued');
   });
 
   it.each([

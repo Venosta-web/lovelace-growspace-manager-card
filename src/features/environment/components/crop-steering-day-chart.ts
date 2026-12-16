@@ -68,6 +68,8 @@ export class CropSteeringDayChart extends LitElement {
    * Steering Phase Chip's inline graph — leave it undefined and get the device.
    */
   @property({ attribute: false }) strategyOverride: Partial<IrrigationStrategy> | undefined;
+  /** A non-default zone has its own strategy but no growspace sensor history. */
+  @property({ type: Boolean }) hideGrowspaceHistory = false;
   @property({ type: Boolean }) hideShotTrack = false;
   @property({ type: Boolean }) rollingWindow = false;
   @property({ type: String }) range: '1h' | '6h' | '24h' | '7d' = '24h';
@@ -433,7 +435,7 @@ export class CropSteeringDayChart extends LitElement {
   }
 
   private async _fetch(): Promise<void> {
-    if (!this.device?.deviceId) return;
+    if (!this.device?.deviceId || this.hideGrowspaceHistory) return;
     await fetchCropSteeringHistory(this.device.deviceId).catch(() => undefined);
   }
 
@@ -728,7 +730,9 @@ export class CropSteeringDayChart extends LitElement {
     const dayHours = this.device?.irrigationConfig?.resolvedDayHours ?? 12;
 
     const growspaceId = this.device?.deviceId ?? '';
-    const history = this._historyController?.value?.get(growspaceId);
+    const history = this.hideGrowspaceHistory
+      ? undefined
+      : this._historyController?.value?.get(growspaceId);
 
     // The P1→P2 boundary is threshold-driven, so it comes from the measured VWC
     // series rather than the strategy — read off the cycle whose lights-on the

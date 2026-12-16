@@ -263,7 +263,11 @@ export class IrrigationWholeTent extends LitElement {
                 <span class="name"
                   ><span class="dot" style="background:${zone.color}"></span>${zone.name}</span
                 >
-                <span><span class="fact-label">Phase</span> ${zone.phase}</span>
+                ${zone.phase === null
+                  ? html`<span
+                      ><span class="fact-label">Times per day</span> ${zone.timedCount ?? '—'}</span
+                    >`
+                  : html`<span><span class="fact-label">Phase</span> ${zone.phase}</span>`}
                 <span><span class="fact-label">VWC</span> ${zone.vwc}</span>
                 <span>${zone.litersToday} <span class="fact-label">today</span></span>
                 <span class="status"

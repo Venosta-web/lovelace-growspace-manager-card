@@ -9,7 +9,6 @@ import {
   EnvironmentAttributes,
   GrowspaceStats,
   IrrigationConfig,
-  IrrigationStrategy,
 } from '../types';
 import type {
   ECTargetStage,
@@ -28,6 +27,7 @@ import {
 import { LegacyStageThresholdsSchema } from '../slices/growspace/schema';
 import { normalizeTriggerType } from '../slices/notification/triggers';
 import { SensorGroupSchema } from '../slices/subarea/schema';
+import { toIrrigationStrategy } from './irrigation-strategy';
 import type { SensorGroup } from '../slices/subarea/schema';
 
 function parseSensorGroups(raw: unknown[] | undefined): SensorGroup[] {
@@ -338,64 +338,8 @@ export class GrowspaceAdapter {
       ),
     };
 
-    const irrigationStrategyRaw = irrigation?.irrigation_strategy;
-    const irrigationStrategy: IrrigationStrategy | undefined = irrigationStrategyRaw
-      ? {
-          enabled: irrigationStrategyRaw.enabled,
-          lightsOnTime: irrigationStrategyRaw.lights_on_time,
-          p0DurationMinutes: irrigationStrategyRaw.p0_duration_minutes,
-          p2StopBeforeLightsOffMinutes: irrigationStrategyRaw.p2_stop_before_lights_off_minutes,
-          targetVwcPercent: irrigationStrategyRaw.target_vwc_percent,
-          maintenanceDrybackPercent: irrigationStrategyRaw.maintenance_dryback_percent,
-          shotDurationSeconds: irrigationStrategyRaw.shot_duration_seconds,
-          shotIntervalMinutes: irrigationStrategyRaw.shot_interval_minutes,
-          // Per-phase shot fields fall back to the legacy shared values so
-          // strategies stored before the per-phase split still populate P1/P2.
-          p1ShotDurationSeconds:
-            irrigationStrategyRaw.p1_shot_duration_seconds ??
-            irrigationStrategyRaw.shot_duration_seconds,
-          p1ShotIntervalMinutes:
-            irrigationStrategyRaw.p1_shot_interval_minutes ??
-            irrigationStrategyRaw.shot_interval_minutes,
-          p2ShotDurationSeconds:
-            irrigationStrategyRaw.p2_shot_duration_seconds ??
-            irrigationStrategyRaw.shot_duration_seconds,
-          p2ShotIntervalMinutes:
-            irrigationStrategyRaw.p2_shot_interval_minutes ??
-            irrigationStrategyRaw.shot_interval_minutes,
-          p1ShotVolumePercent: irrigationStrategyRaw.p1_shot_volume_percent,
-          p2ShotVolumePercent: irrigationStrategyRaw.p2_shot_volume_percent,
-          skipP2AfterP1: irrigationStrategyRaw.skip_p2_after_p1 ?? false,
-          shotSizingMode: irrigationStrategyRaw.shot_sizing_mode ?? 'seconds',
-          substrateProfile: irrigationStrategyRaw.substrate_profile
-            ? {
-                mediaType: irrigationStrategyRaw.substrate_profile.media_type,
-                litersPerPot: irrigationStrategyRaw.substrate_profile.liters_per_pot,
-              }
-            : undefined,
-          poreEcTargetMin: irrigationStrategyRaw.pore_ec_target_min ?? null,
-          poreEcTargetMax: irrigationStrategyRaw.pore_ec_target_max ?? null,
-          ecModulationEnabled: irrigationStrategyRaw.ec_modulation_enabled ?? false,
-          autoLightTracking: irrigationStrategyRaw.auto_light_tracking,
-          detectedLightsOnTime: irrigationStrategyRaw.detected_lights_on_time,
-          plannedLightsOnTime: irrigationStrategyRaw.planned_lights_on_time ?? null,
-          declaredSteeringMode: irrigationStrategyRaw.declared_steering_mode ?? null,
-          // [[Recipe Stamp]] provenance (ADR-0045). `?? null` collapses "the
-          // backend omitted the key" onto "never applied" — the same answer for
-          // the Recipe tab, which reports both as "no recipe applied yet".
-          appliedRecipeId: irrigationStrategyRaw.applied_recipe_id ?? null,
-          recipeAppliedAt: irrigationStrategyRaw.recipe_applied_at ?? null,
-          // The [[Irrigation Program]] binding, collapsed the same way: an
-          // omitted key and an explicit null both mean "bound to nothing".
-          irrigationProgramId: irrigationStrategyRaw.irrigation_program_id ?? null,
-          // Adaptive Shot Control (ADR-0014). Master toggle defaults on to match
-          // the backend default and the previously always-on size feedback.
-          dynamicShotEnabled: irrigationStrategyRaw.dynamic_shot_enabled ?? true,
-          dynamicAggressiveness: irrigationStrategyRaw.dynamic_aggressiveness,
-          dynamicRecovery: irrigationStrategyRaw.dynamic_recovery,
-          dynamicShotSizeFloor: irrigationStrategyRaw.dynamic_shot_size_floor,
-          dynamicIntervalCeiling: irrigationStrategyRaw.dynamic_interval_ceiling,
-        }
+    const irrigationStrategy = irrigation?.irrigation_strategy
+      ? toIrrigationStrategy(irrigation.irrigation_strategy)
       : undefined;
 
     // The global [[Irrigation Recipe]] library rides every growspace payload.
