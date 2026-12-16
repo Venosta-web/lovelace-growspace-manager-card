@@ -374,6 +374,7 @@ export class GrowspaceAdapter {
           ecModulationEnabled: irrigationStrategyRaw.ec_modulation_enabled ?? false,
           autoLightTracking: irrigationStrategyRaw.auto_light_tracking,
           detectedLightsOnTime: irrigationStrategyRaw.detected_lights_on_time,
+          plannedLightsOnTime: irrigationStrategyRaw.planned_lights_on_time ?? null,
           declaredSteeringMode: irrigationStrategyRaw.declared_steering_mode ?? null,
           // [[Recipe Stamp]] provenance (ADR-0045). `?? null` collapses "the
           // backend omitted the key" onto "never applied" — the same answer for

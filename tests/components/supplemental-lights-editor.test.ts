@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   getSupplementalLights,
   saveExternalMainLightSchedule,
+  saveOutsideCycleAllowed,
   saveSupplementalLight,
   type SupplementalLightSchedule,
 } from '../../src/slices/growspace/supplemental-lights';
@@ -16,6 +17,7 @@ vi.mock('../../src/slices/growspace/supplemental-lights', async (importOriginal)
   getSupplementalLights: vi.fn(),
   saveSupplementalLight: vi.fn(),
   saveExternalMainLightSchedule: vi.fn(),
+  saveOutsideCycleAllowed: vi.fn(),
 }));
 
 const schedule: SupplementalLightSchedule = {
@@ -411,6 +413,94 @@ describe('Supplemental Lights editor', () => {
         'select.port_1_active_mode'
       );
       expect(control<HTMLInputElement>(editor, 'on-level').value).toBe('4');
+    });
+  });
+
+  describe('windows outside the main-light cycle', () => {
+    const preDawn: SupplementalLightSchedule = {
+      ...schedule,
+      outside_cycle_allowed: true,
+      steering_lights_on: { time: '20:00', source: 'planned' },
+      lights: [
+        {
+          ...schedule.lights[0],
+          light: {
+            ...schedule.lights[0].light,
+            windows: [
+              {
+                start: { anchor: 'lights_on', offset_minutes: -60 },
+                end: { anchor: 'lights_on', offset_minutes: 30 },
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const toggle = (editor: SupplementalLightsEditor) =>
+      editor.shadowRoot!.querySelector<HTMLInputElement>('input[name="outside-cycle"]')!;
+
+    it('opts the growspace in explicitly and explains what else changes', async () => {
+      const refused: SupplementalLightSchedule = {
+        ...preDawn,
+        outside_cycle_allowed: false,
+        steering_lights_on: { time: '19:42', source: 'detected' },
+      };
+      const { editor } = await mount({}, refused);
+      expect(toggle(editor).checked).toBe(false);
+      const text = editor.shadowRoot!.textContent!;
+      expect(text).toContain('Crop steering lights-on · 19:42 · detected by a light sensor');
+      expect(text).not.toContain('runs across');
+      expect(text.replace(/\s+/g, ' ')).toContain(
+        'the Light Leak Guard ignores its illuminance sensor'
+      );
+
+      button(editor, 'Edit').click();
+      await vi.waitFor(() =>
+        expect(editor.shadowRoot?.textContent).toContain(
+          '19:00–20:30. Outside the main-light cycle.'
+        )
+      );
+
+      vi.mocked(saveOutsideCycleAllowed).mockResolvedValue(null);
+      vi.mocked(getSupplementalLights).mockResolvedValue(preDawn);
+      toggle(editor).click();
+      expect(saveOutsideCycleAllowed).toHaveBeenCalledExactlyOnceWith('tent', true);
+      await vi.waitFor(() =>
+        expect(editor.shadowRoot?.textContent).toContain(
+          '19:00–20:30. Runs across main lights-on (20:00).'
+        )
+      );
+      expect(toggle(editor).checked).toBe(true);
+      expect(editor.shadowRoot?.textContent).toContain(
+        'Crop steering lights-on · 20:00 · planned main lights-on'
+      );
+    });
+
+    it('shows a saved window around its main-light transition', async () => {
+      const { editor } = await mount({}, preDawn);
+      expect(editor.shadowRoot?.textContent).toContain(
+        '19:00–20:30 runs across main lights-on (20:00)'
+      );
+    });
+
+    it('returns to the saved choice with the reason when the save is refused', async () => {
+      const { editor } = await mount({}, { ...preDawn, outside_cycle_allowed: false });
+      vi.mocked(saveOutsideCycleAllowed).mockRejectedValue(new Error('Disk full'));
+      toggle(editor).click();
+      await vi.waitFor(() => expect(editor.shadowRoot?.textContent).toContain('Disk full'));
+      await vi.waitFor(() => expect(toggle(editor).checked).toBe(false));
+      expect(toggle(editor).disabled).toBe(false);
+    });
+
+    it('is read-only for a non-admin and absent on an older integration', async () => {
+      const { editor } = await mount(
+        { user: { is_admin: false } as HomeAssistant['user'] },
+        preDawn
+      );
+      expect(toggle(editor).disabled).toBe(true);
+      document.body.replaceChildren();
+      const older = await mount();
+      expect(toggle(older.editor)).toBeNull();
     });
   });
 

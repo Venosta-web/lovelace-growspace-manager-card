@@ -321,9 +321,11 @@ export class IrrigationSteeringTab extends LitElement {
               label=${TIMING.lightsOnTime.label}
             ></gs-help-tooltip>
             ${
-              vm.detectedLightsOnTime
-                ? html` <span class="auto-lights-badge">auto: ${vm.detectedLightsOnTime}</span> `
-                : ''
+              vm.plannedLightsOnTime
+                ? html` <span class="auto-lights-badge">planned: ${vm.plannedLightsOnTime}</span> `
+                : vm.detectedLightsOnTime
+                  ? html` <span class="auto-lights-badge">auto: ${vm.detectedLightsOnTime}</span> `
+                  : ''
             }
           </div>
           <p class="lights-on-hint">Set in Config → Growlights.</p>

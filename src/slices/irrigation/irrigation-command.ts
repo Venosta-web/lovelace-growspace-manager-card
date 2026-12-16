@@ -127,7 +127,8 @@ type WireRule = Readonly<{ owner: 'wire'; wireKey: string; clear: ClearPolicy }>
 /**
  * A strategy field that is not a sparse strategy write.
  *
- * - `observed` — the backend measures it (`detectedLightsOnTime`).
+ * - `observed` — the backend measures or derives it (`detectedLightsOnTime`,
+ *   `plannedLightsOnTime`).
  * - `stamp` — another operation writes it: the Steering Mode stamp, the
  *   [[Recipe Stamp]], the [[Irrigation Program]] binding.
  *
@@ -232,6 +233,7 @@ const STRATEGY_FIELDS = {
     clear: 'refuse',
   },
   detectedLightsOnTime: { owner: 'observed' },
+  plannedLightsOnTime: { owner: 'observed' },
   declaredSteeringMode: { owner: 'stamp' },
   appliedRecipeId: { owner: 'stamp' },
   recipeAppliedAt: { owner: 'stamp' },

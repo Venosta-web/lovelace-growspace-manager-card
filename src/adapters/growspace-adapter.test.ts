@@ -251,6 +251,7 @@ describe('GrowspaceAdapter irrigation strategy through the wire schema', () => {
     ec_modulation_enabled: true,
     auto_light_tracking: true,
     detected_lights_on_time: '07:28:00',
+    planned_lights_on_time: '07:00:00',
     declared_steering_mode: 'generative',
     dynamic_shot_enabled: false,
     dynamic_aggressiveness: 1.4,
@@ -268,6 +269,13 @@ describe('GrowspaceAdapter irrigation strategy through the wire schema', () => {
     expect(strat?.substrateProfile).toEqual({ mediaType: 'rockwool', litersPerPot: 6.5 });
     expect(strat?.shotSizingMode).toBe('volume');
     expect(strat?.declaredSteeringMode).toBe('generative');
+  });
+
+  it('survives the detected and planned lights-on that anchor the steering day', () => {
+    const strat = hydrate(fullStrategy);
+
+    expect(strat?.detectedLightsOnTime).toBe('07:28:00');
+    expect(strat?.plannedLightsOnTime).toBe('07:00:00');
   });
 
   it('survives the dynamic_* tunables, including a disabled master toggle', () => {

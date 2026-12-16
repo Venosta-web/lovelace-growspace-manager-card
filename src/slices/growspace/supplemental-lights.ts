@@ -43,6 +43,11 @@ const scheduleSchema = z.object({
   // still renders its Supplemental Lights; the planned-times editor then hides.
   main_light_managed: z.boolean().optional(),
   external_main_light_schedule: externalMainLightScheduleSchema.nullable().optional(),
+  // Absent from a backend before #963, which refuses every outside-cycle window.
+  outside_cycle_allowed: z.boolean().optional(),
+  steering_lights_on: z
+    .object({ time: z.string(), source: z.enum(['planned', 'detected', 'configured']) })
+    .optional(),
   lights: z.array(
     z.object({
       light: lightSchema,
@@ -131,6 +136,66 @@ export function saveExternalMainLightSchedule(
     { growspace_id: growspaceId, schedule },
     z.null()
   );
+}
+
+/** Allow or refuse windows outside the main-light cycle for the growspace. */
+export function saveOutsideCycleAllowed(growspaceId: string, allowed: boolean) {
+  return hassCall(
+    'growspace_manager/save_supplemental_outside_cycle',
+    { growspace_id: growspaceId, allowed },
+    z.null()
+  );
+}
+
+const DAY_MINUTES = 1440;
+
+/** Local clock time of a minute counted from the main cycle's day, with its day. */
+export function clockLabel(absolute: number): string {
+  const minuteOfDay = ((absolute % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
+  const hour = String(Math.floor(minuteOfDay / 60)).padStart(2, '0');
+  const minute = String(minuteOfDay % 60).padStart(2, '0');
+  const day = Math.floor(absolute / DAY_MINUTES);
+  return `${hour}:${minute}${day === 1 ? ' next day' : day === -1 ? ' previous day' : ''}`;
+}
+
+/** A window resolved on the main-light cycle it is anchored to. */
+export interface ResolvedWindow {
+  /** Local start and end, e.g. `05:00–06:30`. */
+  range: string;
+  /** Where an outside-cycle window sits, e.g. `across main lights-on (06:00)`. */
+  transition?: string;
+  /** Why the backend would skip the window. */
+  problem?: string;
+}
+
+/** Resolve a window the way the backend does, or undefined for a partial offset. */
+export function resolveWindow(
+  window: SupplementalLight['windows'][number],
+  cycle: NonNullable<SupplementalLightSchedule['cycle']>,
+  outsideAllowed: boolean
+): ResolvedWindow | undefined {
+  const { start_minute: lightsOn, duration_minutes: duration } = cycle;
+  const [start, end] = [window.start, window.end].map(
+    ({ anchor, offset_minutes }) => (anchor === 'lights_off' ? duration : 0) + offset_minutes
+  );
+  if (!Number.isInteger(start) || !Number.isInteger(end)) return undefined;
+  const range = `${clockLabel(lightsOn + start)}–${clockLabel(lightsOn + end)}`;
+  if (start >= end) return { range, problem: 'End must follow start.' };
+  const before = start < 0;
+  const after = end > duration;
+  if (!before && !after) return { range };
+  if (!outsideAllowed) return { range, problem: 'Outside the main-light cycle.' };
+  if (start < duration - DAY_MINUTES)
+    return { range, problem: 'Reaches into the previous main-light cycle.' };
+  if (end > DAY_MINUTES) return { range, problem: 'Reaches into the next main-light cycle.' };
+  if (end - start > DAY_MINUTES) return { range, problem: 'Must not be longer than a day.' };
+  const on = `main lights-on (${clockLabel(lightsOn)})`;
+  const off = `main lights-off (${clockLabel(lightsOn + duration)})`;
+  let transition: string;
+  if (before && after) transition = `across ${on} and ${off}`;
+  else if (before) transition = `${end > 0 ? 'across' : 'before'} ${on}`;
+  else transition = `${start < duration ? 'across' : 'after'} ${off}`;
+  return { range, transition };
 }
 
 /**

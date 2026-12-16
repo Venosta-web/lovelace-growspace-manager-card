@@ -30,6 +30,7 @@ import {
   mdiLightbulbOn,
   mdiLightbulbOff,
 } from '@mdi/js';
+import { steeringLightsOn } from '../../features/environment/crop-steering-model';
 import { nextScheduleTime } from '../../utils/local-date-time';
 import type { EnvSnapshot, SensorReadings } from '../environment';
 import type { DeviceEntry, DeviceSnapshot } from '../device-state';
@@ -268,14 +269,14 @@ function _minutesToHHMM(minutes: number): string {
  *
  * P1 — ramp-up ends at targetVwcPercent (VWC-triggered, no time) → show VWC target.
  * P2 — ends when P3 starts (lights-off minus p2StopBeforeLightsOffMinutes) → show that time.
- * P3 — ends at next lights-on → show lightsOnTime.
+ * P3 — ends at next lights-on → show the steering lights-on.
  */
 function _steeringChipValue(
   phase: 'p1' | 'p2' | 'p3',
   strategy: IrrigationStrategy,
   dayHours: number
 ): string {
-  const lightsOnParts = strategy.lightsOnTime.split(':');
+  const lightsOnParts = steeringLightsOn(strategy).split(':');
   const lightsOnMin = Number(lightsOnParts[0]) * 60 + Number(lightsOnParts[1]);
 
   if (phase === 'p1') {

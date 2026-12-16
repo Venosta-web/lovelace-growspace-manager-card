@@ -110,6 +110,8 @@ export interface IrrigationStrategy {
   ecModulationEnabled?: boolean;
   autoLightTracking?: boolean;
   detectedLightsOnTime?: string | null;
+  /** Planned main lights-on; when set, crop steering follows it over the detected time. */
+  plannedLightsOnTime?: string | null;
   // Declared Steering Mode intent (#448); null/undefined means never stamped.
   declaredSteeringMode?: SteeringMode | null;
   // Adaptive Shot Control (ADR-0014). Master toggle + shared feedback tunables.
