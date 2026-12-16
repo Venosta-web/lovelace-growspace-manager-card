@@ -141,11 +141,13 @@ export const ApplySteeringModePayloadSchema = growspaceIdPayload
 // ---------------------------------------------------------------------------
 
 export const AddIrrigationTimePayloadSchema = growspaceIdPayload.extend({
+  zone_id: z.string().optional(),
   time: z.string(),
   duration: z.number().int().optional(),
 });
 
 export const RemoveIrrigationTimePayloadSchema = growspaceIdPayload.extend({
+  zone_id: z.string().optional(),
   time: z.string(),
 });
 

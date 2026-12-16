@@ -296,6 +296,27 @@ describe('toggleIrrigationMode', () => {
 // addIrrigationTime
 // ---------------------------------------------------------------------------
 
+describe('zone irrigation times', () => {
+  it('sends time changes to the chosen zone without patching the default schedule', async () => {
+    const original = makeConfig({ irrigationTimes: [{ time: '09:00:00', duration: 15 }] });
+    setIrrigationConfig('gs1', original);
+    const payload = { growspace_id: 'gs1', zone_id: 'east', time: '10:30:00' };
+    await addIrrigationTime('gs1', payload.time, 20, payload.zone_id);
+    expect(hassCall.callService).toHaveBeenCalledWith('growspace_manager', 'add_irrigation_time', {
+      ...payload,
+      duration: 20,
+    });
+    expect(irrigationConfigs$.get().get('gs1')).toEqual(original);
+    await removeIrrigationTime('gs1', payload.time, payload.zone_id);
+    expect(hassCall.callService).toHaveBeenCalledWith(
+      'growspace_manager',
+      'remove_irrigation_time',
+      payload
+    );
+    expect(irrigationConfigs$.get().get('gs1')).toEqual(original);
+  });
+});
+
 describe('addIrrigationTime', () => {
   it('appends the new time to the config immediately (optimistic)', async () => {
     setIrrigationConfig('gs1', makeConfig());

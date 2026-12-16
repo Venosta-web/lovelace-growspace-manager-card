@@ -2,12 +2,10 @@
  * Schedules Tab ViewModel (ADR-0019)
  *
  * The pure derivation behind the Irrigation Dialog's Schedules tab — the largest
- * tab adapter. It projects two render modes from the SM atom:
+ * tab adapter. With multiple zones, Whole tent lists each zone's plan.
+ * Selecting a zone scopes the irrigation section. Drain is always shared.
  *
- *   - **Manual** (Crop Steering disabled): the Irrigation + Drain schedule
- *     sections — each a list of scheduled times read from the device's
- *     `irrigationConfig` (the SAME source the former inline render read, so the
- *     output stays byte-identical) — plus the inline add/edit sub-state.
+ *   - **Manual** (Crop Steering disabled): the scheduled times and inline editor.
  *   - **Crop Steering** (steering draft `enabled`): a read-only panel that hosts
  *     the shared `<crop-steering-day-chart>` and a legend. The shots/phases come
  *     from the PURE `crop-steering-model` helpers (called here, not in the
@@ -28,7 +26,9 @@
  * `render()` to keep this factory deterministically testable with no clock.
  */
 
-import { computed, type ReadableAtom } from 'nanostores';
+import { atom, computed, type ReadableAtom } from 'nanostores';
+import { toIrrigationStrategy } from '../../../adapters/irrigation-strategy';
+import { orderedZones, type OrderedZone } from './zone-scope.viewmodel';
 import { token } from '../../../styles/variables.generated';
 import type { GrowspaceDevice, IrrigationStrategy, IrrigationTime } from '../../../services/types';
 import type { CropSteeringHistory } from '../../../schemas/api-schema';
@@ -97,7 +97,13 @@ export interface CropSteeringScheduleVM {
 
 /** Complete render input for `<irrigation-schedules-tab>`. */
 export interface SchedulesTabViewModel {
-  /** True when the steering draft is enabled → render the crop-steering panel. */
+  /** Only a selected zone owns edits on a shared pump. */
+  zoneId?: string;
+  /** Whole tent offers a labelled plan per zone. */
+  zoneSchedules?: { id: string; name: string; color: string; summary: string }[];
+  /** The backend history endpoint only covers the growspace's default zone. */
+  hideGrowspaceHistory?: boolean;
+  /** True when the effective strategy is enabled. */
   isCropSteering: boolean;
   /** The active inline add/edit sub-state (mirrored from the SM). */
   sub: SchedulesSubState;
@@ -131,6 +137,16 @@ function deriveTimes(times: IrrigationTime[], defaultDuration: number): Schedule
         durationSeconds: t.duration || t.duration_seconds || defaultDuration,
       };
     });
+}
+
+function zoneScheduleSummary({ zone, name, color }: OrderedZone) {
+  const config = zone.irrigation_config;
+  const times = config && deriveTimes(config.irrigation_times, config.irrigation_duration ?? 60);
+  const summary = zone.irrigation_strategy?.enabled
+    ? 'Crop steering'
+    : times?.map((t) => `${t.timeStr.slice(0, 5)} · ${t.durationSeconds}s`).join(' / ') ||
+      (times ? 'No times scheduled' : 'Schedule unavailable');
+  return { id: zone.id, name, color, summary };
 }
 
 function deriveCropSteeringPanel(
@@ -224,14 +240,31 @@ function deriveCropSteeringPanel(
 export function createSchedulesTabViewModel(
   $sm: ReadableAtom<DialogSM>,
   $device: ReadableAtom<GrowspaceDevice | undefined>,
-  $cropSteeringHistory: ReadableAtom<Map<string, CropSteeringHistory>>
+  $cropSteeringHistory: ReadableAtom<Map<string, CropSteeringHistory>>,
+  $scope: ReadableAtom<string | null> = atom(null)
 ): ReadableAtom<SchedulesTabViewModel> {
-  return computed([$sm, $device, $cropSteeringHistory], (sm, device, history) => {
+  return computed([$sm, $device, $cropSteeringHistory, $scope], (sm, device, history, scope) => {
     const draft = sm.tabs.schedules.draft;
-    const steeringDraft = sm.tabs.steering.draft;
+    const zones = orderedZones(device);
+    const multi = zones.length > 1;
+    const zone = multi ? zones.find((entry) => entry.zone.id === scope)?.zone : undefined;
+    const zoneSchedules = multi && !zone ? zones.map(zoneScheduleSummary) : undefined;
+    const config = zone?.irrigation_config;
+    // The growspace fields mirror the default zone. Empty or missing schedules
+    // on another zone must never inherit those times or its steering draft.
+    const steeringDraft = !multi
+      ? sm.tabs.steering.draft
+      : zone?.irrigation_strategy
+        ? toIrrigationStrategy(zone.irrigation_strategy)
+        : { enabled: false };
     const isCropSteering = !!steeringDraft.enabled;
-
-    const irrigationTimes = device?.irrigationConfig?.irrigationTimes || [];
+    const hideGrowspaceHistory = !!zone && zone.id !== 'default';
+    const irrigationDuration = multi
+      ? (config?.irrigation_duration ?? 60)
+      : draft.irrigationDuration;
+    const irrigationTimes = multi
+      ? config?.irrigation_times
+      : device?.irrigationConfig?.irrigationTimes;
     const drainTimes = device?.irrigationConfig?.drainTimes || [];
 
     const drainSection: ScheduleSectionVM | null = draft.drainPumpEntity
@@ -247,20 +280,28 @@ export function createSchedulesTabViewModel(
       : null;
 
     return {
+      zoneId: zone?.id,
+      zoneSchedules,
+      hideGrowspaceHistory,
       isCropSteering,
       sub: sm.tabs.schedules.sub,
-      irrigationSection: isCropSteering
-        ? null
-        : {
-            type: 'irrigation' as const,
-            title: 'Irrigation Schedule',
-            color: token['--metric-irrigation'],
-            defaultDuration: draft.irrigationDuration,
-            times: deriveTimes(irrigationTimes, draft.irrigationDuration),
-          },
+      irrigationSection:
+        isCropSteering || (multi && !config)
+          ? null
+          : {
+              type: 'irrigation' as const,
+              title: 'Irrigation Schedule',
+              color: token['--metric-irrigation'],
+              defaultDuration: irrigationDuration,
+              times: deriveTimes(irrigationTimes ?? [], irrigationDuration),
+            },
       drainSection,
       cropSteering: isCropSteering
-        ? deriveCropSteeringPanel(device, steeringDraft, history.get(device?.deviceId ?? ''))
+        ? deriveCropSteeringPanel(
+            device,
+            steeringDraft,
+            hideGrowspaceHistory ? undefined : history.get(device?.deviceId ?? '')
+          )
         : null,
       device,
       steeringDraft,

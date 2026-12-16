@@ -272,6 +272,7 @@ interface SaveAllParams {
 }
 
 interface EditTimeParams {
+  zoneId?: string;
   originalTime: string;
   formattedTime: string;
   duration: number;
@@ -438,7 +439,8 @@ export class IrrigationDialog extends LitElement {
   private _schedulesVm: ReadableAtom<SchedulesTabViewModel> = createSchedulesTabViewModel(
     this._smAtom,
     this._deviceAtom,
-    cropSteeringHistory$
+    cropSteeringHistory$,
+    this._zoneScopeAtom
   );
   private _schedulesVmController = new StoreController(this, this._schedulesVm);
   /**
@@ -969,6 +971,11 @@ export class IrrigationDialog extends LitElement {
     // and the Overview Tab ViewModel re-derive when the payload changes.
     if (changedProps.has('device')) {
       this._deviceAtom.set(this.device);
+      if (this._zoneScopeAtom.get() !== this._zoneScopeVm.get().selected) {
+        // A zone removed during an edit cannot hand that edit to the surviving zone.
+        this._zoneScopeAtom.set(null);
+        this._onSchedulesCancelInline();
+      }
     }
     // Mirror the hass-derived sensor/input_number entity list into its atom so the
     // Tanks Tab ViewModel's edit picker stays current without the component
@@ -1242,13 +1249,14 @@ export class IrrigationDialog extends LitElement {
     await addIrrigationTime(
       this.device.deviceId,
       formattedTime,
-      duration || this._sm.tabs.schedules.draft.irrigationDuration
+      duration || this._schedulesVm.get().irrigationSection?.defaultDuration,
+      this._schedulesVm.get().zoneId
     );
   }
 
   private async _removeIrrigationTime(time: string) {
     if (!this.device?.deviceId) return;
-    await removeIrrigationTime(this.device.deviceId, time);
+    await removeIrrigationTime(this.device.deviceId, time, this._schedulesVm.get().zoneId);
   }
 
   private async _addDrainTime(time: string, duration?: number) {
@@ -1289,21 +1297,27 @@ export class IrrigationDialog extends LitElement {
     if (sub.kind !== 'editing-irrigation' || !this.device?.deviceId) return;
     const { originalTime, time, duration } = sub;
     const formatted = time.includes(':') && time.split(':').length === 2 ? `${time}:00` : time;
+    const { zoneId, irrigationSection } = this._schedulesVm.get();
     if (originalTime !== formatted) {
-      const existing = (this._liveConfig ?? this.device.irrigationConfig)?.irrigationTimes || [];
-      if (existing.some((t) => t.time === formatted)) {
+      const duplicate = zoneId
+        ? irrigationSection?.times.some((t) => t.timeStr === formatted)
+        : (this._liveConfig ?? this.device.irrigationConfig)?.irrigationTimes.some(
+            (t) => t.time === formatted
+          );
+      if (duplicate) {
         this._showErrorToast(`Irrigation time ${time} already exists`);
         return;
       }
     }
-    const params: EditTimeParams = { originalTime, formattedTime: formatted, duration };
+    const params: EditTimeParams = { originalTime, formattedTime: formatted, duration, zoneId };
     this.dispatch({ type: 'SaveRequested', action: 'edit-irrigation-time', params });
   }
 
   private async _effectEditIrrigationTime(params: EditTimeParams) {
     if (!this.device?.deviceId) return;
-    await removeIrrigationTime(this.device.deviceId, params.originalTime);
-    await addIrrigationTime(this.device.deviceId, params.formattedTime, params.duration);
+    const growspaceId = this.device.deviceId;
+    await removeIrrigationTime(growspaceId, params.originalTime, params.zoneId);
+    await addIrrigationTime(growspaceId, params.formattedTime, params.duration, params.zoneId);
   }
 
   private _saveEditedDrainTime() {
@@ -1334,7 +1348,7 @@ export class IrrigationDialog extends LitElement {
     const { originalTime } = sub;
     this._sm = transition(this._sm, { type: 'CANCEL_INLINE' });
     try {
-      await removeIrrigationTime(this.device.deviceId, originalTime);
+      await this._removeIrrigationTime(originalTime);
     } catch (_e) {
       this._showErrorToast('Failed to remove irrigation time');
     }
@@ -1442,6 +1456,10 @@ export class IrrigationDialog extends LitElement {
   }
 
   private _onZoneScopeChange = (e: CustomEvent<{ zoneId: string | null }>) => {
+    if (e.detail.zoneId !== this._zoneScopeAtom.get()) {
+      // An inline time editor belongs to the zone that opened it.
+      this._onSchedulesCancelInline();
+    }
     this._zoneScopeAtom.set(e.detail.zoneId);
     // An attempt selected on one scope may not be drawn on the next.
     this._timelineSelectionAtom.set(null);
@@ -1694,7 +1712,7 @@ export class IrrigationDialog extends LitElement {
 
           <!-- Persistent footer -->
           <div class="dlg-footer">
-            ${this._hasPump
+            ${this._hasPump && !zoneScope.selected
               ? html`
                   <div class="dlg-footer-meta">
                     <span
@@ -1852,6 +1870,7 @@ export class IrrigationDialog extends LitElement {
       case 'schedules':
         return html`<irrigation-schedules-tab
           .vm=${this._schedulesVmController.value}
+          @zone-scope-change=${this._onZoneScopeChange}
           @schedules-begin-add=${this._onSchedulesBeginAdd}
           @schedules-begin-edit=${this._onSchedulesBeginEdit}
           @schedules-update-add=${this._onSchedulesUpdateAdd}

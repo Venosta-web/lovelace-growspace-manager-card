@@ -238,8 +238,18 @@ export async function toggleIrrigationMode(growspaceId: string): Promise<void> {
 export async function addIrrigationTime(
   growspaceId: string,
   time: string,
-  duration = 60
+  duration = 60,
+  zoneId?: string
 ): Promise<void> {
+  if (zoneId !== undefined) {
+    // Zone times arrive through device sync. Never patch the default-zone mirror.
+    return callService('growspace_manager', 'add_irrigation_time', {
+      growspace_id: growspaceId,
+      zone_id: zoneId,
+      time,
+      duration,
+    });
+  }
   const prev = readIrrigationConfig(growspaceId);
   const next = _sortByTime([...prev.irrigationTimes, { time, duration }]);
 
@@ -272,7 +282,18 @@ export async function addIrrigationTime(
  * Apply: calls growspace_manager.remove_irrigation_time.
  * Inverse: restores the previous irrigationTimes list on failure.
  */
-export async function removeIrrigationTime(growspaceId: string, time: string): Promise<void> {
+export async function removeIrrigationTime(
+  growspaceId: string,
+  time: string,
+  zoneId?: string
+): Promise<void> {
+  if (zoneId !== undefined) {
+    return callService('growspace_manager', 'remove_irrigation_time', {
+      growspace_id: growspaceId,
+      zone_id: zoneId,
+      time,
+    });
+  }
   const prev = readIrrigationConfig(growspaceId);
   const next = prev.irrigationTimes.filter((t) => t.time !== time);
 

@@ -330,7 +330,7 @@ const IrrigationZoneSchema = z.object({
   degraded_fallback: DegradedFallbackSchema.optional(),
   // Unread.
   plant_count: z.number().optional(),
-  // Unread: the zone's effective config; the tabs still edit the growspace's.
+  // The zone owns irrigation times and strategy. Drain times remain growspace-wide.
   irrigation_config: IrrigationConfigSchema.optional(),
   irrigation_strategy: IrrigationStrategySchema.optional(),
   program: GrowspaceProgramStateSchema.nullable().optional(),
