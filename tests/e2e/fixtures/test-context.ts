@@ -29,6 +29,8 @@ export function createTestContext(env: TestEnvironment): TestContext {
     vwcFlowerGrowspaceId: env.TEST_VWC_FLOWER_GROWSPACE_ID || '',
     vwcFlowerDashboardPath: env.TEST_VWC_FLOWER_DASHBOARD_PATH || '',
     irrigationMonitoredGrowspaceId: env.TEST_IRRIGATION_MONITORED_GROWSPACE_ID || '',
+    irrigationMonitoredDashboardPath:
+      env.TEST_IRRIGATION_MONITORED_DASHBOARD_PATH || '/e2e-irrigation-monitored/0',
     irrigationTanksGrowspaceId: env.TEST_IRRIGATION_TANKS_GROWSPACE_ID || '',
     telemetryMultiGrowspaceId: env.TEST_TELEMETRY_MULTI_GROWSPACE_ID || '',
     telemetryMultiDashboardPath:

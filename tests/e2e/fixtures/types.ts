@@ -27,6 +27,7 @@ export interface TestContext {
   vwcFlowerDashboardPath: string;
   /** Dedicated irrigation hardware capability profiles */
   irrigationMonitoredGrowspaceId: string;
+  irrigationMonitoredDashboardPath: string;
   irrigationTanksGrowspaceId: string;
   /** Multi-sensor environmental telemetry capability profile */
   telemetryMultiGrowspaceId: string;
