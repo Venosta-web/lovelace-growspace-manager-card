@@ -890,6 +890,7 @@ describe('Growspace Zod Schemas', () => {
         ec_modulation_enabled: true,
         auto_light_tracking: true,
         detected_lights_on_time: '07:28:00',
+        planned_lights_on_time: '07:00:00',
         declared_steering_mode: 'generative',
         dynamic_shot_enabled: false,
         dynamic_aggressiveness: 1.4,

@@ -144,6 +144,8 @@ export interface SteeringTabViewModel {
   hasLightSensors: boolean;
   /** Detected lights-on time badge value (null/undefined hides the badge). */
   detectedLightsOnTime: string | null | undefined;
+  /** Planned main lights-on, when steering follows it instead of the detected time. */
+  plannedLightsOnTime: string | null | undefined;
   /** Per-phase P1/P2 shot field descriptors (sizing-mode aware). */
   phaseShots: PhaseShotDescriptor[];
 
@@ -329,6 +331,7 @@ export function createSteeringTabViewModel(
       draft,
       hasLightSensors: (device?.environmentAttributes?.lightSensors?.length ?? 0) > 0,
       detectedLightsOnTime: draft.detectedLightsOnTime,
+      plannedLightsOnTime: draft.plannedLightsOnTime,
       phaseShots,
       resolvedDayHours,
       timingExplainer: deriveTimingExplainer(draft, resolvedDayHours, device),

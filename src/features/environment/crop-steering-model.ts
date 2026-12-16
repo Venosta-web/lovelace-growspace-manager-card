@@ -36,6 +36,20 @@ export type CropSteeringPhases = {
 export type SubstrateProjectionPoint = { offset: number; vwc: number; pore: number; bulk: number };
 
 /**
+ * The lights-on the steering day starts at: planned, then detected, then
+ * configured. The backend steers by the same order, so every timing the card
+ * draws must be measured from here.
+ */
+export function steeringLightsOn(
+  strategy: Pick<
+    IrrigationStrategy,
+    'lightsOnTime' | 'detectedLightsOnTime' | 'plannedLightsOnTime'
+  >
+): string {
+  return strategy.plannedLightsOnTime ?? strategy.detectedLightsOnTime ?? strategy.lightsOnTime;
+}
+
+/**
  * Lifts a plain minute-of-day into a cycle's own minute space, anchored at
  * `anchor` — the space `computePhases` returns, where a photoperiod wrapping
  * past midnight keeps ordered boundaries above 1440 instead of restarting.
@@ -65,6 +79,8 @@ export function computeCropSteeringCycle(
   strategy: Pick<
     IrrigationStrategy,
     | 'lightsOnTime'
+    | 'detectedLightsOnTime'
+    | 'plannedLightsOnTime'
     | 'shotIntervalMinutes'
     | 'shotDurationSeconds'
     | 'p0DurationMinutes'
@@ -74,8 +90,9 @@ export function computeCropSteeringCycle(
   dayHours: number,
   saturationReachedAt?: number | null
 ): CropSteeringShot[] {
+  const lightsOn = steeringLightsOn(strategy);
   if (
-    !strategy.lightsOnTime ||
+    !lightsOn ||
     !strategy.shotIntervalMinutes ||
     strategy.shotIntervalMinutes <= 0 ||
     !strategy.shotDurationSeconds
@@ -83,7 +100,7 @@ export function computeCropSteeringCycle(
     return [];
   }
 
-  const [hh, mm] = strategy.lightsOnTime.split(':').map(Number);
+  const [hh, mm] = lightsOn.split(':').map(Number);
   const lightsOnMin = hh * 60 + (mm || 0);
   const lightsOffMin = lightsOnMin + dayHours * 60;
   const firstShotMin = lightsOnMin + (strategy.p0DurationMinutes ?? 0);
@@ -147,7 +164,11 @@ export function findSaturationCrossing(
 export function resolveSaturationCrossing(
   strategy: Pick<
     IrrigationStrategy,
-    'lightsOnTime' | 'detectedLightsOnTime' | 'p0DurationMinutes' | 'targetVwcPercent'
+    | 'lightsOnTime'
+    | 'detectedLightsOnTime'
+    | 'plannedLightsOnTime'
+    | 'p0DurationMinutes'
+    | 'targetVwcPercent'
   >,
   dayHours: number,
   samples: readonly VwcSample[],
@@ -158,7 +179,7 @@ export function resolveSaturationCrossing(
 
   let onMs = lightsOnMs ?? NaN;
   if (Number.isNaN(onMs)) {
-    const anchorLightsOnTime = strategy.detectedLightsOnTime ?? strategy.lightsOnTime;
+    const anchorLightsOnTime = steeringLightsOn(strategy);
     if (!anchorLightsOnTime) return null;
     const [hh, mm] = anchorLightsOnTime.split(':').map(Number);
     const now = new Date(nowMs);
@@ -206,6 +227,7 @@ export function computePhases(
     IrrigationStrategy,
     | 'lightsOnTime'
     | 'detectedLightsOnTime'
+    | 'plannedLightsOnTime'
     | 'p0DurationMinutes'
     | 'p2StopBeforeLightsOffMinutes'
     | 'maintenanceDrybackPercent'
@@ -218,7 +240,7 @@ export function computePhases(
     | undefined,
   saturationReachedAt?: number | null
 ): CropSteeringPhases | null {
-  const anchorLightsOnTime = strategy.detectedLightsOnTime ?? strategy.lightsOnTime;
+  const anchorLightsOnTime = steeringLightsOn(strategy);
   if (!anchorLightsOnTime) return null;
 
   const [hh, mm] = anchorLightsOnTime.split(':').map(Number);

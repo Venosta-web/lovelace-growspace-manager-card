@@ -465,6 +465,7 @@ function defaultSteeringDraft(): Partial<IrrigationStrategy> {
     skipP2AfterP1: false,
     autoLightTracking: false,
     detectedLightsOnTime: null,
+    plannedLightsOnTime: null,
     declaredSteeringMode: null,
     dynamicShotEnabled: true,
     dynamicAggressiveness: 1.0,
@@ -592,6 +593,7 @@ function applyDeviceToSM(sm: DialogSM, device: GrowspaceDevice): DialogSM {
     // (ADR-0017) and is read from the live strategy, not buffered here.
     autoLightTracking: strat?.autoLightTracking ?? false,
     detectedLightsOnTime: strat?.detectedLightsOnTime ?? null,
+    plannedLightsOnTime: strat?.plannedLightsOnTime ?? null,
     declaredSteeringMode: strat?.declaredSteeringMode ?? null,
     dynamicShotEnabled: strat?.dynamicShotEnabled ?? true,
     dynamicAggressiveness: strat?.dynamicAggressiveness ?? 1.0,
@@ -812,6 +814,7 @@ function resetActiveTabDraft(sm: DialogSM, device: GrowspaceDevice): TabStates {
             skipP2AfterP1: strat?.skipP2AfterP1 ?? false,
             autoLightTracking: strat?.autoLightTracking ?? false,
             detectedLightsOnTime: strat?.detectedLightsOnTime ?? null,
+            plannedLightsOnTime: strat?.plannedLightsOnTime ?? null,
           },
           phase: sm.tabs.steering.phase,
           sub: { kind: 'idle' },

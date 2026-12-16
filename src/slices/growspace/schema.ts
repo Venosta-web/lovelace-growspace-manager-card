@@ -52,6 +52,9 @@ const IrrigationStrategySchema = z.object({
   shot_interval_minutes: z.number(),
   auto_light_tracking: z.boolean().default(false),
   detected_lights_on_time: z.string().nullable().default(null),
+  // Planned main lights-on, in force while the growspace allows Supplemental
+  // Light Windows outside the main-light cycle; absent before #963.
+  planned_lights_on_time: z.string().nullable().optional(),
   // Per-phase shot pairs (P1 ramp-up / P2 maintenance). Absent on the legacy
   // shape, where the adapter seeds them from the shared fields above.
   p1_shot_duration_seconds: z.number().optional(),

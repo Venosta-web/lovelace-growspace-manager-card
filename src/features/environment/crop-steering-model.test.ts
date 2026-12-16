@@ -193,6 +193,22 @@ describe('computePhases', () => {
     expect(result!.lightsOnMin).toBe(390);
   });
 
+  it('prefers planned main lights-on over a detected time, for phases and shots alike', () => {
+    const strategy = {
+      ...baseStrategy,
+      lightsOnTime: '06:00',
+      detectedLightsOnTime: '05:00',
+      plannedLightsOnTime: '07:00',
+    };
+
+    expect(computePhases(strategy, 18, null)!.lightsOnMin).toBe(420);
+    const [first] = computeCropSteeringCycle(
+      { ...strategy, p0DurationMinutes: 60, shotIntervalMinutes: 30, shotDurationSeconds: 10 },
+      18
+    );
+    expect(first.time).toBe('08:00:00');
+  });
+
   it('clamps the P3 start to the recorded phaseChangedAt when currently in P3 (Actual P3 Boundary)', () => {
     // Scheduled P3 at 22:00 (1320min). Backend recorded an earlier auto-advance at 21:00.
     const phaseChangedAt = new Date();

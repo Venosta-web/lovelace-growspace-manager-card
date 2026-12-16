@@ -1125,6 +1125,20 @@ describe('Cycle 11 — crop steering phase chip', () => {
     expect(chip!.value).toBe('P3 · 07:30');
   });
 
+  it('shows the planned lights-on the steering day follows in P3', () => {
+    const config = makeIrrigationConfig({ activeSteeringPhase: 'p3' });
+    const strategy = makeIrrigationStrategy({
+      enabled: true,
+      lightsOnTime: '07:30',
+      detectedLightsOnTime: '05:00',
+      plannedLightsOnTime: '18:00',
+    });
+
+    const { hero } = computeHeaderMetrics(null, [], config, [], 'main', new Set(), [], strategy);
+
+    expect(hero.find((c) => c.key === MetricKey.STEERING_PHASE)!.value).toBe('P3 · 18:00');
+  });
+
   it('omits the STEERING_PHASE chip when crop steering is enabled but activeSteeringPhase is not set', () => {
     const config = makeIrrigationConfig({
       irrigationTimes: [{ time: '08:00' }],

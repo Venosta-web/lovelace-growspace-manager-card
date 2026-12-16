@@ -64,6 +64,7 @@ import {
   getSupplementalLights,
   supplementalOutputOptions,
   saveExternalMainLightSchedule,
+  saveOutsideCycleAllowed,
   saveSupplementalLight,
   type ExternalMainLightScheduleEdit,
   type SupplementalLightEdit,
@@ -198,6 +199,8 @@ export class ConfigDialog extends LitElement {
 
   @state() private _supplementalSchedule?: SupplementalLightSchedule;
   @state() private _supplementalReadError = '';
+  @state() private _outsideCycleSaving = false;
+  @state() private _outsideCycleError = '';
   @state() private _supplementalUnsupported = false;
   private _supplementalGrowspaceId = '';
   private _supplementalPoll?: number;
@@ -2209,7 +2212,11 @@ export class ConfigDialog extends LitElement {
 
   /** A Growlights write is in flight, so navigation and re-reads wait for it. */
   private _growlightsSaving(): boolean {
-    return Boolean(this._sm.supplementalLightEdit?.saving || this._sm.externalScheduleEdit?.saving);
+    return Boolean(
+      this._sm.supplementalLightEdit?.saving ||
+      this._sm.externalScheduleEdit?.saving ||
+      this._outsideCycleSaving
+    );
   }
 
   private _stopSupplementalStatus(): void {
@@ -2228,6 +2235,7 @@ export class ConfigDialog extends LitElement {
     this._stopSupplementalStatus();
     this._supplementalSchedule = undefined;
     this._supplementalReadError = '';
+    this._outsideCycleError = '';
     this._supplementalUnsupported = false;
     if (!id) return;
     this._supplementalGrowspaceId = id;
@@ -2323,6 +2331,26 @@ export class ConfigDialog extends LitElement {
     void this._refreshSupplementalStatus();
   }
 
+  /** The opt-in saves on the gesture, like Lights On Time, not with a draft. */
+  private async _saveOutsideCycle(allowed: boolean): Promise<void> {
+    const id = this._supplementalGrowspaceId;
+    if (!id || this._outsideCycleSaving) return;
+    this._outsideCycleSaving = true;
+    this._outsideCycleError = '';
+    this._supplementalRead?.abort();
+    this._supplementalRead = undefined;
+    let failure = '';
+    try {
+      await saveOutsideCycleAllowed(id, allowed);
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+    this._outsideCycleSaving = false;
+    // The grower may have moved to another growspace while this was in flight.
+    if (id === this._supplementalGrowspaceId) this._outsideCycleError = failure;
+    void this._refreshSupplementalStatus();
+  }
+
   private _renderGrowlightTab() {
     const growspaceId = this._sm.environment.values.selectedGrowspaceId;
     const deps = {
@@ -2354,6 +2382,8 @@ export class ConfigDialog extends LitElement {
               .readError=${this._supplementalReadError}
               .edit=${this._sm.supplementalLightEdit}
               .externalScheduleEdit=${this._sm.externalScheduleEdit}
+              .outsideCycleSaving=${this._outsideCycleSaving}
+              .outsideCycleError=${this._outsideCycleError}
               .entityOptions=${this._supplementalOutputs(
                 deps.entityOptions(['light', 'switch'], null)
               )}
@@ -2370,6 +2400,8 @@ export class ConfigDialog extends LitElement {
               ) => this._t({ type: 'SET_EXTERNAL_SCHEDULE_EDIT', edit: event.detail })}
               @external-schedule-save-requested=${(event: CustomEvent<{ clear: boolean }>) =>
                 this._saveExternalSchedule(event.detail)}
+              @outside-cycle-changed=${(event: CustomEvent<{ allowed: boolean }>) =>
+                this._saveOutsideCycle(event.detail.allowed)}
             ></supplemental-lights-editor>`
           : nothing}
       </config-growlight-tab>

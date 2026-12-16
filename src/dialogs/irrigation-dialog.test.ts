@@ -1114,6 +1114,28 @@ describe('IrrigationDialog – Steering tab: auto light tracking', () => {
     expect(badge).not.toBeNull();
     expect(badge!.textContent?.trim()).toBe('auto: 07:30');
   });
+
+  it('badges planned main lights-on instead while steering follows it', async () => {
+    const { tab } = await mountSteering(
+      makeSteeringDevice({
+        irrigationStrategy: {
+          enabled: true,
+          lightsOnTime: '06:00:00',
+          p0DurationMinutes: 30,
+          p2StopBeforeLightsOffMinutes: 60,
+          targetVwcPercent: 65,
+          maintenanceDrybackPercent: 3,
+          shotDurationSeconds: 30,
+          shotIntervalMinutes: 20,
+          detectedLightsOnTime: '05:00',
+          plannedLightsOnTime: '18:00',
+        },
+      })
+    );
+    expect(tab.shadowRoot!.querySelector('.auto-lights-badge')!.textContent?.trim()).toBe(
+      'planned: 18:00'
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------

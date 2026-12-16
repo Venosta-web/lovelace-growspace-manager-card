@@ -1,10 +1,13 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { mdiWhiteBalanceSunny } from '@mdi/js';
 import { dialogStyles } from '../../../styles/dialog.styles';
 import {
+  clockLabel,
   describeStageRequirement,
   onLevelProblem,
+  resolveWindow,
   stageRequirementProblem,
   SUPPLEMENTAL_STAGES,
   type AcInfinityPortOutput,
@@ -29,6 +32,13 @@ const STAGE_LABELS: Record<StageRequirement['stage'], string> = {
   flower: 'Flower',
 };
 
+/** Where the lights-on crop steering follows comes from. */
+const STEERING_SOURCES = {
+  planned: 'planned main lights-on',
+  detected: 'detected by a light sensor',
+  configured: 'Lights On Time setting',
+} satisfies Record<NonNullable<SupplementalLightSchedule['steering_lights_on']>['source'], string>;
+
 const newWindow = (): SupplementalLight['windows'][number] => ({
   start: { anchor: 'lights_on', offset_minutes: 0 },
   end: { anchor: 'lights_off', offset_minutes: 0 },
@@ -37,15 +47,6 @@ const newWindow = (): SupplementalLight['windows'][number] => ({
 const DAY_MINUTES = 1440;
 /** A new port starts at full intensity, as a main AC Infinity light does. */
 const DEFAULT_ON_LEVEL = 10;
-
-/** Local clock time of a minute counted from the main cycle's day, with its day. */
-function clockLabel(absolute: number): string {
-  const minuteOfDay = ((absolute % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
-  const hour = String(Math.floor(minuteOfDay / 60)).padStart(2, '0');
-  const minute = String(minuteOfDay % 60).padStart(2, '0');
-  const day = Math.floor(absolute / DAY_MINUTES);
-  return `${hour}:${minute}${day === 1 ? ' next day' : day === -1 ? ' previous day' : ''}`;
-}
 
 function minuteOfDay(clock: string): number | undefined {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock);
@@ -84,6 +85,8 @@ export class SupplementalLightsEditor extends LitElement {
   @property({ attribute: false }) schedule?: SupplementalLightSchedule;
   @property({ attribute: false }) edit?: SupplementalLightEdit;
   @property({ attribute: false }) externalScheduleEdit?: ExternalMainLightScheduleEdit;
+  @property({ attribute: false }) outsideCycleSaving = false;
+  @property({ attribute: false }) outsideCycleError = '';
   @property({ attribute: false }) readError = '';
   @property({ attribute: false }) canEdit = true;
 
@@ -144,7 +147,8 @@ export class SupplementalLightsEditor extends LitElement {
         display: grid;
         gap: 4px;
       }
-      .external-schedule {
+      .external-schedule,
+      .outside-cycle {
         display: grid;
         gap: 8px;
         padding-block: 12px;
@@ -340,21 +344,68 @@ export class SupplementalLightsEditor extends LitElement {
     `;
   }
 
-  private _endpointMinutes(endpoint: Endpoint, duration: number): number {
-    return (endpoint.anchor === 'lights_off' ? duration : 0) + endpoint.offset_minutes;
-  }
-
   private _preview(window: SupplementalLight['windows'][number]): string {
     const cycle = this.schedule?.cycle;
     if (!cycle) return 'Configure the main-light cycle to preview this window.';
-    const start = this._endpointMinutes(window.start, cycle.duration_minutes);
-    const end = this._endpointMinutes(window.end, cycle.duration_minutes);
-    if (!Number.isInteger(start) || !Number.isInteger(end)) return 'Enter whole minutes.';
-    const clock = (offset: number) => clockLabel(cycle.start_minute + offset);
-    const range = `${clock(start)}–${clock(end)}`;
-    if (start >= end) return `${range}. End must follow start.`;
-    if (start < 0 || end > cycle.duration_minutes) return `${range}. Outside the main-light cycle.`;
-    return range;
+    const allowed = this.schedule?.outside_cycle_allowed;
+    const resolved = resolveWindow(window, cycle, Boolean(allowed));
+    if (!resolved) return 'Enter whole minutes.';
+    const { range, transition, problem } = resolved;
+    if (transition) return `${range}. Runs ${transition}.`;
+    return problem ? `${range}. ${problem}` : range;
+  }
+
+  /** The outside-cycle windows of a light, each around the transition it is near. */
+  private _renderOutsideWindows(light: SupplementalLight) {
+    const { cycle, outside_cycle_allowed: allowed } = this.schedule ?? {};
+    if (!cycle || !allowed) return nothing;
+    return light.windows.map((window) => {
+      const resolved = resolveWindow(window, cycle, allowed);
+      return resolved?.transition
+        ? html`<p class="secondary">${`${resolved.range} runs ${resolved.transition}`}</p>`
+        : nothing;
+    });
+  }
+
+  private _renderOutsideCycle({
+    outside_cycle_allowed: allowed,
+    steering_lights_on: steering,
+  }: SupplementalLightSchedule) {
+    if (allowed === undefined) return nothing;
+    return html`
+      <section class="outside-cycle" aria-label="Windows outside the main-light cycle">
+        <label class="checkbox-label">
+          <input
+            type="checkbox"
+            name="outside-cycle"
+            aria-describedby="outside-cycle-note"
+            .checked=${live(allowed)}
+            ?disabled=${!this.canEdit || this.outsideCycleSaving}
+            @change=${(event: Event) =>
+              this.dispatchEvent(
+                new CustomEvent('outside-cycle-changed', {
+                  detail: { allowed: (event.target as HTMLInputElement).checked },
+                  bubbles: true,
+                  composed: true,
+                })
+              )}
+          />
+          Allow windows outside the main-light cycle
+        </label>
+        <p class="secondary" id="outside-cycle-note">
+          Saves immediately. Windows can then start before main lights-on or end after main
+          lights-off. While this is on, crop steering follows planned main lights-on instead of a
+          light sensor. While such a window runs, the Light Leak Guard ignores its illuminance
+          sensor but still checks the managed main light.
+        </p>
+        ${steering
+          ? html`<p>
+              ${`Crop steering lights-on · ${steering.time} · ${STEERING_SOURCES[steering.source]}`}
+            </p>`
+          : nothing}
+        ${this.outsideCycleError ? html`<p role="alert">${this.outsideCycleError}</p>` : nothing}
+      </section>
+    `;
   }
 
   private _endpoint(endpoint: Endpoint, label: string, update: (endpoint: Endpoint) => void) {
@@ -727,6 +778,7 @@ export class SupplementalLightsEditor extends LitElement {
         ${this.schedule
           ? html`
               ${this._renderExternalSchedule(this.schedule)}
+              ${this._renderOutsideCycle(this.schedule)}
               ${this.schedule.lights.length
                 ? html`<ul class="light-list">
                     ${this.schedule.lights.map(
@@ -766,6 +818,7 @@ export class SupplementalLightsEditor extends LitElement {
                                   : ''}
                               </p>`
                             : nothing}
+                          ${this._renderOutsideWindows(light)}
                           ${light.ac_infinity_port
                             ? html`<p class="secondary">
                                 AC Infinity port · on-level ${light.ac_infinity_port.on_level}
