@@ -849,13 +849,9 @@ export class IrrigationDialog extends LitElement {
 
     const hasPump = this._hasPump;
 
-    // Crop Steering Command Center: Overview + Steering share one gate. The gate
-    // is owned by the shared Dialog Capabilities atom (ADR-0019), not re-derived
-    // here. The other 7 tabs still gate inline until they are decomposed.
-    if (this._shellVm.get().cropSteeringGroupVisible) {
-      tabs.push('overview');
-      tabs.push('steering');
-    }
+    const shell = this._shellVm.get();
+    if (shell.overviewVisible) tabs.push('overview');
+    if (shell.cropSteeringGroupVisible) tabs.push('steering');
 
     if (hasPump) tabs.push('schedules');
 
@@ -1612,7 +1608,6 @@ export class IrrigationDialog extends LitElement {
     const tankCount = this.device?.environmentAttributes?.irrigationTanks?.length ?? 0;
 
     const NAV: NavDef[] = [
-      { id: 'overview', label: 'Overview', group: 'Crop Steering', icon: mdiCompassOutline },
       { id: 'steering', label: 'Steering', group: 'Crop Steering', icon: mdiLeaf },
       {
         id: 'substrate_ec',
@@ -1636,6 +1631,17 @@ export class IrrigationDialog extends LitElement {
       { id: 'ec_ramp', label: 'EC Ramp', group: 'Telemetry', icon: mdiTrendingUp },
     ];
     const visibleNav = NAV.filter((n) => visible.includes(n.id));
+    // Keep Overview first in its group, even when Substrate & EC is visible on its own.
+    if (visible.includes('overview')) {
+      const group = visible.includes('steering') ? 'Crop Steering' : 'Daily Cycle';
+      const firstInGroup = visibleNav.findIndex((item) => item.group === group);
+      visibleNav.splice(firstInGroup, 0, {
+        id: 'overview',
+        label: 'Overview',
+        group,
+        icon: mdiCompassOutline,
+      });
+    }
     const currentLabel = visibleNav.find((n) => n.id === this._sm.activeTab)?.label ?? '';
     const zoneScope = this._zoneScopeVmController.value;
 

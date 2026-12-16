@@ -32,8 +32,12 @@ Invert the issue: build the **Crop Steering Command Center** as the top NAV grou
    moved — it stays in the Schedules/Steering content.
 3. The former `ec_targets` tab id is renamed `substrate_ec` (label "Substrate & EC"); its
    draft + explicit-Save semantics are unchanged.
-4. The three tabs share one visibility gate — `(hasSoilMoisture || hasStrategy) && hasPump` —
-   so they appear and disappear together.
+4. The Steering tab and the diagnostics on Overview share the visibility gate
+   `(hasSoilMoisture || hasStrategy) && hasPump`. With that gate closed, a growspace
+   with a pump and at least two zones still needs the shared supply view
+   (growspace_manager ADR-0066, #1077). It gets Overview under **Daily Cycle**, before
+   Schedules, with the Pump card, Zones list and timeline. Steering diagnostics and
+   their missing-data message stay hidden. Substrate & EC keeps its own sensor gate.
 5. `crop-steering-dialog` and its SM, tests, and screenshots are deleted; the `CROP_STEERING`
    dialog type, `CropSteeringDialogState`, `openCropSteeringDialog` action, and host render
    case are removed. The crop-steering metric chip now calls

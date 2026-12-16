@@ -21,12 +21,14 @@ import { createSubstrateEcTabViewModel } from '../../../../../src/features/irrig
 function caps(overrides: Partial<DialogCapabilities> = {}): DialogCapabilities {
   return {
     hasPump: true,
+    hasTank: false,
+    irrigationMethod: 'pump',
     hasSoilMoisture: true,
     hasStrategy: true,
+    overviewVisible: true,
     cropSteeringGroupVisible: true,
     volumeModeCapable: false,
     sizingModeLabel: 'Seconds',
-    device: undefined,
     ...overrides,
   };
 }

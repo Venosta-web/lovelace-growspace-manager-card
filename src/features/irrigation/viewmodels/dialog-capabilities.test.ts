@@ -18,6 +18,61 @@ const tank = {
   isWarning: false,
 };
 
+describe('dialog-capabilities – Overview and Steering', () => {
+  const timed = createGrowspaceDevice({
+    deviceId: 'gs1',
+    name: 'Tent',
+    irrigationConfig: {
+      irrigationPumpEntity: 'switch.pump',
+      irrigationTimes: [{ time: '08:00:00', duration: 60 }],
+      drainTimes: [],
+    },
+    irrigationZones: [
+      { id: 'left', name: 'Left' },
+      { id: 'right', name: 'Right' },
+    ],
+  });
+  const single = { ...timed, irrigationZones: [{ id: 'default', name: 'Tent' }] };
+  const sensor = { soilMoistureSensor: 'sensor.soil' };
+
+  it('opens only Overview for multiple timed zones sharing a pump', () => {
+    expect(caps(timed)).toMatchObject({ overviewVisible: true, cropSteeringGroupVisible: false });
+  });
+
+  it('keeps both tabs for multiple zones with an enabled strategy and no soil sensor', () => {
+    const irrigationStrategy = {
+      enabled: true,
+      lightsOnTime: '06:00',
+      p0DurationMinutes: 60,
+      p2StopBeforeLightsOffMinutes: 120,
+      targetVwcPercent: 55,
+      maintenanceDrybackPercent: 2,
+      shotDurationSeconds: 10,
+      shotIntervalMinutes: 15,
+    };
+    expect(caps({ ...timed, irrigationStrategy })).toMatchObject({
+      overviewVisible: true,
+      cropSteeringGroupVisible: true,
+    });
+  });
+
+  it('keeps both tabs gated together for a single zone', () => {
+    expect(caps(single)).toMatchObject({ overviewVisible: false, cropSteeringGroupVisible: false });
+    expect(caps({ ...single, environmentAttributes: sensor })).toMatchObject({
+      overviewVisible: true,
+      cropSteeringGroupVisible: true,
+    });
+  });
+
+  it('keeps both tabs hidden without a pump, even with multiple zones and a sensor', () => {
+    const irrigationConfig = { irrigationTimes: [], drainTimes: [] };
+    expect(caps({ ...timed, irrigationConfig, environmentAttributes: sensor })).toMatchObject({
+      overviewVisible: false,
+      cropSteeringGroupVisible: false,
+    });
+  });
+});
+
 describe('dialog-capabilities – irrigationMethod', () => {
   it("derives 'pump' when a pump entity is configured", () => {
     const device = createGrowspaceDevice({
