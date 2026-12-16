@@ -123,8 +123,11 @@ describe('irrigation-overview-tab', () => {
   it('accepts a hand-built capabilities peer with no slices', async () => {
     const caps: DialogCapabilitiesLike = {
       hasPump: true,
+      hasTank: false,
+      irrigationMethod: 'pump',
       hasSoilMoisture: true,
       hasStrategy: true,
+      overviewVisible: true,
       cropSteeringGroupVisible: true,
       volumeModeCapable: false,
       sizingModeLabel: 'Seconds',

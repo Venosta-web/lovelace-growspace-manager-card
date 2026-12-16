@@ -169,7 +169,7 @@ describe('createOverviewTabViewModel', () => {
   it('exposes the shared capabilities atom as a peer input (not re-derived)', () => {
     const $device = atom<GrowspaceDevice | undefined>(device());
     const vm = buildVm($device).get();
-    // Overview + Steering share the Crop-Steering rail-group gate (ADR-0016).
+    // Steering diagnostics on Overview follow the Steering tab's gate (ADR-0016).
     expect(vm.caps.cropSteeringGroupVisible).toBe(true);
     expect(vm.caps.hasPump).toBe(true);
   });

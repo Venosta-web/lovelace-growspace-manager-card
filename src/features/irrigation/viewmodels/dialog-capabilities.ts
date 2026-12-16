@@ -10,9 +10,8 @@
  * ViewModels exist without re-fragmenting the cross-tab coupling ADR-0016/0017
  * deliberately consolidated.
  *
- * Overview is read-only, so this first slice only exercises the Crop-Steering
- * rail-group gate. The remaining fields are wired here so later tabs (steering,
- * substrate_ec) read them from the same atom instead of re-deriving inline.
+ * The shared supply belongs on Overview even when every zone runs on a
+ * timed schedule (growspace_manager ADR-0066).
  */
 
 import { computed, type ReadableAtom } from 'nanostores';
@@ -49,10 +48,9 @@ export interface DialogCapabilities {
   hasSoilMoisture: boolean;
   /** An irrigation strategy is enabled. */
   hasStrategy: boolean;
-  /**
-   * Crop-Steering rail-group gate (ADR-0016): the Overview + Steering tabs share
-   * one gate, `(hasSoilMoisture || hasStrategy) && hasPump`.
-   */
+  /** Overview offers steering diagnostics or the shared supply for multiple zones. */
+  overviewVisible: boolean;
+  /** Steering tab and the crop-steering diagnostics on Overview (ADR-0016). */
   cropSteeringGroupVisible: boolean;
   /**
    * Server-authoritative Volume Mode gate (ADR-0017). The card never recomputes
@@ -74,6 +72,8 @@ function deriveCapabilities(
   const hasTank = (env?.irrigationTanks?.length ?? 0) > 0;
   const hasSoilMoisture = !!env?.soilMoistureSensor || (env?.soilMoistureSensors?.length ?? 0) > 0;
   const hasStrategy = !!device?.irrigationStrategy?.enabled;
+  const cropSteeringGroupVisible = (hasSoilMoisture || hasStrategy) && hasPump;
+  const hasSharedSupply = hasPump && (device?.irrigationZones?.length ?? 0) >= 2;
 
   const sizingMode = device?.irrigationStrategy?.shotSizingMode ?? 'seconds';
 
@@ -83,7 +83,8 @@ function deriveCapabilities(
     irrigationMethod: hasPump ? 'pump' : hasTank ? 'tank' : 'none',
     hasSoilMoisture,
     hasStrategy,
-    cropSteeringGroupVisible: (hasSoilMoisture || hasStrategy) && hasPump,
+    overviewVisible: cropSteeringGroupVisible || hasSharedSupply,
+    cropSteeringGroupVisible,
     volumeModeCapable: device?.volumeModeCapable ?? false,
     sizingModeLabel: sizingMode === 'volume' ? 'Volume' : 'Seconds',
   };

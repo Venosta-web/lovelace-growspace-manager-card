@@ -2,8 +2,8 @@
  * Irrigation Overview Tab Component (ADR-0019)
  *
  * The dumb presentational element for the Irrigation Dialog's read-only Overview
- * tab (crop-steering diagnostics). `@property .vm: OverviewTabViewModel` in, no
- * `@state()` of its own — all state lives in the Dialog Shell / Tab ViewModel.
+ * tab (shared supply and steering diagnostics). `@property .vm: OverviewTabViewModel`
+ * in, no `@state()` of its own — all state lives in the Dialog Shell / Tab ViewModel.
  * Overview is read-only, so it emits no Tab Intents.
  *
  * Markup is transcribed verbatim from the former inline `_renderOverviewTab`
@@ -185,7 +185,7 @@ export class IrrigationOverviewTab extends LitElement {
       ${this.calibration
         ? html`<irrigation-calibration .vm=${this.calibration}></irrigation-calibration>`
         : nothing}`;
-    if (this.zoneScope?.hidesGrowspaceDiagnostics) {
+    if (this.zoneScope?.hidesGrowspaceDiagnostics || vm?.caps.cropSteeringGroupVisible === false) {
       return html`${this._renderSafetyBanners()}${zones}`;
     }
     if (!vm || vm.unavailable) {
