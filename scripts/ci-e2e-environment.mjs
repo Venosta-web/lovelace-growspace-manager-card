@@ -203,14 +203,29 @@ async function bootstrap() {
     await sleep(2_000);
   }
   if (!flow) throw new Error('Growspace Manager config flow did not become available');
-  if (flow.type !== 'create_entry') {
-    await responseJson(
+  const submitSetupStep = async (data) =>
+    responseJson(
       await api(`/api/config/config_entries/flow/${flow.flow_id}`, {
         method: 'POST',
         token: longLivedToken,
-        data: { name: 'Growspace Manager' },
+        data,
       }),
       'Growspace Manager config entry creation'
+    );
+  if (flow.type === 'form') flow = await submitSetupStep({ name: 'Growspace Manager' });
+  // First-run setup asks for a first growspace. It is one of its own, so every
+  // capability profile is still created the way e2e-setup.ts declares it.
+  if (flow.type === 'form' && flow.step_id === 'add_growspace') {
+    flow = await submitSetupStep({
+      name: 'E2E First Run',
+      rows: 1,
+      plants_per_row: 1,
+      setup_preset: 'simple_soil_tent',
+    });
+  }
+  if (flow.type !== 'create_entry') {
+    throw new Error(
+      `Growspace Manager config flow did not create an entry: ${JSON.stringify(flow)}`
     );
   }
 
