@@ -1281,6 +1281,7 @@
             "sunrise_enabled": false,
             "sunrise_minutes": 0
           },
+          "zone_id": "default",
           "temperature_sensor": "sensor.e2e_demo_temperature",
           "humidity_sensor": "sensor.e2e_demo_humidity",
           "vpd_sensor": "sensor.e2e_demo_vpd",
@@ -1294,6 +1295,20 @@
           ],
           "energy_sensors": [
             "sensor.e2e_demo_energy"
+          ],
+          "irrigation_tanks": [
+            {
+              "name": "Tank 1",
+              "sensor_entity": "input_number.e2e_demo_irrigation_tank",
+              "volume_liters": 100,
+              "stale_after_minutes": 0
+            }
+          ],
+          "flow_meters": [
+            {
+              "entity_id": "sensor.e2e_demo_water_meter",
+              "placement": "supply"
+            }
           ],
           "light_sensors": [
             "binary_sensor.e2e_demo_light_state"
@@ -1355,7 +1370,11 @@
         "set_irrigation_strategy": {
           "enabled": true,
           "auto_light_tracking": true,
-          "lights_on_time": "06:00:00"
+          "lights_on_time": "06:00:00",
+          "zone_id": "default"
+        },
+        "set_irrigation_settings": {
+          "irrigation_pump_entity": "switch.sim_e2e_demo_irrigation_pump"
         }
       }
     }
@@ -3672,6 +3691,14 @@
       "behavior": "controllable"
     },
     {
+      "entity_id": "input_number.e2e_demo_irrigation_tank",
+      "role": "irrigation.tank_level",
+      "profile": "demo",
+      "slug": "demo",
+      "domain": "input_number",
+      "behavior": "controllable"
+    },
+    {
       "entity_id": "sensor.e2e_veg_light",
       "role": "environment.light",
       "profile": "stage",
@@ -3839,6 +3866,57 @@
       "backing_entity_id": "input_number.sim_e2e_telemetry_multi_light_2"
     },
     {
+      "entity_id": "sensor.e2e_demo_water_meter",
+      "role": "irrigation.water_meter",
+      "profile": "demo",
+      "slug": "demo",
+      "domain": "sensor",
+      "behavior": "read-only",
+      "unit_of_measurement": "L",
+      "device_class": "water",
+      "state_class": "total_increasing"
+    },
+    {
+      "entity_id": "input_number.sim_e2e_demo_water_meter",
+      "role": "simulation.water_meter_input",
+      "profile": "demo",
+      "slug": "demo",
+      "domain": "input_number",
+      "behavior": "controllable"
+    },
+    {
+      "entity_id": "switch.sim_e2e_demo_zone_valve_1",
+      "role": "irrigation.zone_valve",
+      "profile": "demo",
+      "slug": "demo",
+      "domain": "switch",
+      "behavior": "controllable"
+    },
+    {
+      "entity_id": "switch.sim_e2e_demo_zone_valve_2",
+      "role": "irrigation.zone_valve",
+      "profile": "demo",
+      "slug": "demo",
+      "domain": "switch",
+      "behavior": "controllable"
+    },
+    {
+      "entity_id": "input_boolean.sim_e2e_demo_zone_valve_1",
+      "role": "simulation.zone_valve_state",
+      "profile": "demo",
+      "slug": "demo",
+      "domain": "input_boolean",
+      "behavior": "controllable"
+    },
+    {
+      "entity_id": "input_boolean.sim_e2e_demo_zone_valve_2",
+      "role": "simulation.zone_valve_state",
+      "profile": "demo",
+      "slug": "demo",
+      "domain": "input_boolean",
+      "behavior": "controllable"
+    },
+    {
       "entity_id": "switch.sim_e2e_veg_irrigation_pump",
       "role": "irrigation.irrigation_pump",
       "profile": "stage",
@@ -3915,6 +3993,14 @@
       "role": "irrigation.irrigation_pump",
       "profile": "irrigation_tanks",
       "slug": "irrigation_tanks",
+      "domain": "switch",
+      "behavior": "controllable"
+    },
+    {
+      "entity_id": "switch.sim_e2e_demo_irrigation_pump",
+      "role": "irrigation.irrigation_pump",
+      "profile": "demo",
+      "slug": "demo",
       "domain": "switch",
       "behavior": "controllable"
     },
@@ -4115,6 +4201,14 @@
       "role": "simulation.irrigation_pump_state",
       "profile": "irrigation_tanks",
       "slug": "irrigation_tanks",
+      "domain": "input_boolean",
+      "behavior": "controllable"
+    },
+    {
+      "entity_id": "input_boolean.sim_e2e_demo_irrigation_pump",
+      "role": "simulation.irrigation_pump_state",
+      "profile": "demo",
+      "slug": "demo",
       "domain": "input_boolean",
       "behavior": "controllable"
     },
