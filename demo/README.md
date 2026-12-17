@@ -45,7 +45,10 @@ re-recording rather than a demo that quietly lies.
 ## Re-recording the data
 
 Needed when the backend payload shape changes, or to refresh the demo garden.
-Against a Home Assistant instance that has the demo growspace set up:
+Against a Home Assistant instance whose Demo Tent has been filled by the
+workspace hub's `./scripts/seed-demo` and restarted since. Seed shortly before
+recording, because the Calibration evidence fades after about four days, and let
+the instance have run for 24 hours, or the graphs start out mostly empty:
 
 ```bash
 GROWSPACE_ID=<growspace id> node scripts/capture-demo-data.mjs
