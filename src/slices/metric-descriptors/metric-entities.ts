@@ -17,11 +17,15 @@
  * it, so neither can invent a key the other does not look up.
  */
 
-import { METRIC_ENTITY_KEYS } from '../../features/environment/constants';
+import { METRIC_ENTITY_KEYS, MetricKey } from '../../features/environment/constants';
 import type { GrowspaceDevice } from '../../services/types';
+import { rateMeterIds } from '../../utils/flow-meter';
 
 /** A states snapshot, passed in so resolution stays free of an injected `hass`. */
-export type MetricEntityStates = Record<string, unknown>;
+export type MetricEntityStates = Record<
+  string,
+  { state?: unknown; attributes?: Record<string, unknown> } | undefined
+>;
 
 /** One sensor of a metric, paired with the histories-map key its data lands under. */
 export interface MetricHistoryKey {
@@ -55,8 +59,9 @@ export function metricHistoryKeys(metricKey: string, entityIds: string[]): Metri
  * Every entity backing `metricKey` on `device`, in the order a caller should
  * present them.
  *
- * `hassStates` is consulted only for the calculated-VPD fallback, which exists
- * only when the entity is actually present.
+ * `hassStates` is consulted for the calculated-VPD fallback, which exists only
+ * when the entity is actually present, and for the flow meters, whose metadata
+ * says which of them read a rate. A cumulative meter backs no Flow Rate.
  */
 export function resolveMetricEntityIds(
   device: GrowspaceDevice,
@@ -95,7 +100,10 @@ export function resolveMetricEntityIds(
     Array.isArray(directValue) &&
     (directValue.length === 0 || typeof directValue[0] === 'string')
   ) {
-    return directValue as string[];
+    const entityIds = directValue as string[];
+    return metricKey === MetricKey.IRRIGATION_FLOW
+      ? rateMeterIds(hassStates, entityIds)
+      : entityIds;
   }
 
   // 1. Try plural keys first

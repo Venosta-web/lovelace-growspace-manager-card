@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { computeEnvSeries } from './env-series';
-import { computeMetricDescriptors } from '../../slices/metric-descriptors';
+import { computeMetricDescriptors, metricHistoryKeys } from '../../slices/metric-descriptors';
 import { ChartType, METRIC_CONFIG, MetricKey, StatusLevel, STATUS_COLORS } from './constants';
 import { token } from '../../styles/variables';
 import type { HistorySensorState, SensorHistories } from './types';
@@ -980,5 +980,75 @@ describe('computeEnvSeries — multi-sensor metrics', () => {
     const series = temperatureFor({ 'sensor.t2': [reading(30, '25')] }, 'sensor.t1', 'sensor.t2');
 
     expect(series.map((s) => s.id)).toEqual(['temperature:sensor.t2']);
+  });
+});
+
+describe('computeEnvSeries — flow meters', () => {
+  const STATES = {
+    'sensor.zone_rate': {
+      state: '2.5',
+      attributes: {
+        friendly_name: 'Zone',
+        device_class: 'volume_flow_rate',
+        unit_of_measurement: 'L/min',
+      },
+    },
+    'sensor.supply_rate': {
+      state: '0.3',
+      attributes: {
+        friendly_name: 'Supply',
+        device_class: 'volume_flow_rate',
+        unit_of_measurement: 'm³/h',
+      },
+    },
+    'sensor.supply_total': {
+      state: '5',
+      attributes: {
+        device_class: 'water',
+        state_class: 'total_increasing',
+        unit_of_measurement: 'L',
+      },
+    },
+  };
+
+  /** Histories filed the way the history store files them, from the descriptor's own sensors. */
+  function flowSeries(...flowMeterSensors: string[]) {
+    const device = {
+      deviceId: 'g1',
+      name: 'Tent',
+      environmentAttributes: { flowMeterSensors },
+    } as unknown as GrowspaceDevice;
+    const descriptors = computeMetricDescriptors(null, STATES, undefined, device);
+    const sensorIds = descriptors[MetricKey.IRRIGATION_FLOW].sensors.map((s) => s.entityId);
+    const histories: SensorHistories = Object.fromEntries(
+      metricHistoryKeys(MetricKey.IRRIGATION_FLOW, sensorIds).map(({ entityId, historyKey }) => [
+        historyKey,
+        [reading(30, STATES[entityId as keyof typeof STATES].state)],
+      ])
+    );
+    return computeEnvSeries(descriptors, histories, [MetricKey.IRRIGATION_FLOW], windowOf(24));
+  }
+
+  it("draws a rate meter in the meter's own unit", () => {
+    expect(flowSeries('sensor.zone_rate').map(({ id, unit, avg }) => ({ id, unit, avg }))).toEqual([
+      { id: 'irrigation_flow', unit: 'L/min', avg: 2.5 },
+    ]);
+  });
+
+  it('draws nothing for a cumulative meter', () => {
+    expect(flowSeries('sensor.supply_total')).toEqual([]);
+  });
+
+  it('draws only the rate where a cumulative meter is configured beside it', () => {
+    expect(flowSeries('sensor.supply_total', 'sensor.zone_rate')).toMatchObject([
+      { id: 'irrigation_flow', unit: 'L/min', avg: 2.5 },
+    ]);
+  });
+
+  it('labels each of several rate meters with its own unit', () => {
+    expect(flowSeries('sensor.zone_rate', 'sensor.supply_rate')).toMatchObject([
+      { title: 'Flow Rate (Zone)', unit: 'L/min' },
+      { title: 'Flow Rate (Supply)', unit: 'm³/h' },
+    ]);
   });
 });

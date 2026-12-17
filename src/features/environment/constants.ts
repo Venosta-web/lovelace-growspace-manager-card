@@ -326,6 +326,7 @@ export const METRIC_CONFIG: Record<string, MetricConfigItem> = {
   [MetricKey.IRRIGATION_FLOW]: {
     color: token['--metric-irrigation-flow'],
     title: 'Flow Rate',
+    // Only a fallback: the Metric Descriptor carries each rate meter's own unit.
     unit: 'L/h',
     icon: mdiWaterPump,
     minimumSpan: 10,
