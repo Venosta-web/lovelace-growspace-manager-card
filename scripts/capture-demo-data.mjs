@@ -112,6 +112,9 @@ const READ_COMMANDS = [
   ['growspace_manager/get_genetics_data', {}],
   ['growspace_manager/get_ai_status', {}],
   ['growspace_manager/get_strain_library', {}],
+  ['growspace_manager/get_delivery_attempts', { growspace_id: GROWSPACE_ID }],
+  ['growspace_manager/irrigation_analytics', { growspace_id: GROWSPACE_ID }],
+  ['growspace_manager/get_crop_steering_history', { growspace_id: GROWSPACE_ID }],
 ];
 
 const scrub = (value) => {
@@ -214,6 +217,8 @@ async function main() {
       .replaceAll('e2e_demo', 'demo_room')
       .replaceAll('sim_e2e_flower', 'sim_demo_room')
       .replaceAll('e2e_flower', 'demo_room')
+      .replaceAll('sim e2e demo ', 'Demo Room ')
+      .replaceAll('e2e demo ', 'Demo Room ')
       .replaceAll('sim e2e flower ', 'Demo Room ')
       .replaceAll('e2e flower ', 'Demo Room ')
   );
