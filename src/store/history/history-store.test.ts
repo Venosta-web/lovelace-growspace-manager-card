@@ -381,7 +381,7 @@ describe('GrowspaceHistoryStore - localStorage', () => {
       last_updated: '2024-01-01T00:00:00Z',
     };
     const stored = {
-      version: 3,
+      version: 4,
       timestamp: Date.now(),
       history: { temperature: [point] },
       timestamps: { temperature: '2024-01-01T00:00:00Z' },
@@ -490,6 +490,34 @@ describe('GrowspaceHistoryStore - localStorage', () => {
     expect(store.$historyCache.get()).toEqual({});
   });
 
+  it('discards a v3 cache whose flow history can be a cumulative total', () => {
+    const stored = {
+      version: 3,
+      timestamp: Date.now(),
+      history: {
+        irrigation_flow: [
+          {
+            entity_id: 'sensor.supply_total',
+            state: '5',
+            attributes: {},
+            last_changed: '2024-01-01T00:00:00Z',
+          },
+        ],
+      },
+      timestamps: { irrigation_flow: '2024-01-01T00:00:00Z' },
+    };
+    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(JSON.stringify(stored));
+    const removeSpy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {});
+
+    setDevices([
+      { deviceId: 'dev1', name: 'Tent 1', environmentAttributes: {} } as unknown as GrowspaceDevice,
+    ]);
+    const store = new GrowspaceHistoryStore(atom<string | null>('dev1'));
+
+    expect(removeSpy).toHaveBeenCalled();
+    expect(store.$historyCache.get()).toEqual({});
+  });
+
   it('handles malformed localStorage JSON without throwing', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('{not valid json}');
 
@@ -499,7 +527,7 @@ describe('GrowspaceHistoryStore - localStorage', () => {
 
   it('loads cached data that has no timestamps field gracefully', () => {
     const stored = {
-      version: 3,
+      version: 4,
       timestamp: Date.now(),
       history: { temperature: [] },
       // intentionally no `timestamps` field

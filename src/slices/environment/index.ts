@@ -33,6 +33,7 @@ import { atom } from 'nanostores';
 import type { HassEntity } from 'home-assistant-js-websocket';
 import type { GrowspaceDevice } from '../../services/types';
 import type { Subarea } from '../subarea/schema';
+import { flowRateUnit, rateMeterIds } from '../../utils/flow-meter';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -51,6 +52,18 @@ export interface SensorReadings {
   sum: number | null;
   perSensor: (number | null)[];
   entityIds: string[];
+}
+
+/**
+ * Readings of the growspace's *rate* [[Flow Meter]]s.
+ *
+ * A cumulative meter is never among them: its running total is not a flow. avg
+ * and sum are null while the meters report in different units, because L/min and
+ * m³/h cannot be added up as they stand.
+ */
+interface FlowReadings extends SensorReadings {
+  /** Each meter's own unit, parallel to entityIds. */
+  units: string[];
 }
 
 export interface EnvSnapshot {
@@ -83,7 +96,7 @@ export interface EnvSnapshot {
   poreEc: SensorReadings | null;
   runoffEc: SensorReadings | null;
   drainVolume: SensorReadings | null;
-  irrigationFlow: SensorReadings | null;
+  irrigationFlow: FlowReadings | null;
   power: SensorReadings | null;
   energy: SensorReadings | null;
 }
@@ -226,6 +239,16 @@ function _resolveSensors(
   return _aggregate(_idList(single, multi), hassStates);
 }
 
+/** Read the rate meters among the configured flow meters, each in its own unit. */
+function _resolveFlow(meterIds: string[], hassStates: HassStates): FlowReadings | null {
+  const readings = _aggregate(rateMeterIds(hassStates, meterIds), hassStates);
+  if (!readings) return null;
+
+  const units = readings.entityIds.map((id) => flowRateUnit(hassStates, id) ?? '');
+  const comparable = new Set(units).size === 1;
+  return { ...readings, units, ...(comparable ? {} : { avg: null, sum: null }) };
+}
+
 /** Derive VPD status from overview entity or threshold comparison. */
 function _resolveVpdStatus(
   vpd: number | null,
@@ -344,7 +367,7 @@ export function computeEnvSnapshot(device: GrowspaceDevice, hassStates: HassStat
   const poreEc = _resolveSensors(undefined, envAttrs?.poreEcSensors, hassStates);
   const runoffEc = _resolveSensors(undefined, envAttrs?.runoffEcSensors, hassStates);
   const drainVolume = _resolveSensors(undefined, envAttrs?.drainVolumeSensors, hassStates);
-  const irrigationFlow = _resolveSensors(undefined, envAttrs?.flowMeterSensors, hassStates);
+  const irrigationFlow = _resolveFlow(envAttrs?.flowMeterSensors ?? [], hassStates);
   const power = _resolveSensors(undefined, envAttrs?.powerSensors, hassStates);
   const energy = _resolveSensors(undefined, envAttrs?.energySensors, hassStates);
 
@@ -496,7 +519,7 @@ export function computeSubareaEnvSnapshot(
     poreEc: _aggregate(ec.pore_ec_sensors ?? [], hassStates),
     runoffEc: _aggregate(ec.runoff_ec_sensors ?? [], hassStates),
     drainVolume: _aggregate(ec.drain_volume_sensors ?? [], hassStates),
-    irrigationFlow: _aggregate(
+    irrigationFlow: _resolveFlow(
       (ec.flow_meters ?? []).map((meter) => meter.entity_id),
       hassStates
     ),

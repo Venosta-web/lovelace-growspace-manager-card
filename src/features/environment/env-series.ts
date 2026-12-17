@@ -681,7 +681,7 @@ function _buildSeries(
     title: spec.title,
     color,
     metricColor: spec.color,
-    unit: descriptor.unit,
+    unit: spec.sensor?.unit ?? descriptor.unit,
     icon: descriptor.icon,
     points,
     min: bounds.min,

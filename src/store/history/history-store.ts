@@ -126,8 +126,12 @@ export class GrowspaceHistoryStore {
 
   // --- Internals ---
   private readonly STORAGE_KEY_PREFIX = STORAGE_KEYS.HISTORY_PREFIX;
-  /** Bumped to 3 because older fan histories omit the percentage attribute. */
-  private readonly STORAGE_VERSION = 3;
+  /**
+   * Bumped to 3 because older fan histories omit the percentage attribute, and to
+   * 4 because older flow histories can hold a cumulative meter's running total,
+   * which nothing refetches and the graph would go on drawing as a rate.
+   */
+  private readonly STORAGE_VERSION = 4;
   private readonly CACHE_VALIDITY_MS = 24 * 60 * 60 * 1000;
   private _refreshInterval: number | null = null;
   private _selectedDeviceUnsub: (() => void) | null = null;

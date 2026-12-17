@@ -40,6 +40,14 @@ function makeHassEntity(
   } as HassEntity;
 }
 
+/** The metadata of a rate flow meter, and of a cumulative one. */
+const RATE = (unit: string) => ({ device_class: 'volume_flow_rate', unit_of_measurement: unit });
+const CUMULATIVE = {
+  device_class: 'water',
+  state_class: 'total_increasing',
+  unit_of_measurement: 'L',
+};
+
 /** Build a minimal GrowspaceDevice for tests. */
 function makeDevice(overrides: Partial<GrowspaceDevice> = {}): GrowspaceDevice {
   return createGrowspaceDevice({ deviceId: 'gs1', name: 'Tent 1', ...overrides });
@@ -852,7 +860,7 @@ describe('computeEnvSnapshot — irrigation monitoring sensors', () => {
       'sensor.pore_ec_1': makeHassEntity('sensor.pore_ec_1', '2.0'),
       'sensor.runoff_ec_1': makeHassEntity('sensor.runoff_ec_1', '2.4'),
       'sensor.drain_1': makeHassEntity('sensor.drain_1', '0.5'),
-      'sensor.flow_1': makeHassEntity('sensor.flow_1', '12.0'),
+      'sensor.flow_1': makeHassEntity('sensor.flow_1', '12.0', RATE('L/h')),
       'sensor.power_1': makeHassEntity('sensor.power_1', '450'),
       'sensor.energy_1': makeHassEntity('sensor.energy_1', '3.2'),
     };
@@ -866,6 +874,49 @@ describe('computeEnvSnapshot — irrigation monitoring sensors', () => {
     expect(snapshot.irrigationFlow!.avg).toBe(12.0);
     expect(snapshot.power!.avg).toBe(450);
     expect(snapshot.energy!.avg).toBe(3.2);
+  });
+});
+
+describe('computeEnvSnapshot — flow meters', () => {
+  const flowOf = (states: HassStates) =>
+    computeEnvSnapshot(
+      makeDevice({ environmentAttributes: { flowMeterSensors: Object.keys(states) } }),
+      states
+    ).irrigationFlow;
+
+  it('reads a rate meter in its own unit', () => {
+    expect(flowOf({ 'sensor.rate': makeHassEntity('sensor.rate', '2.5', RATE('L/min')) })).toEqual({
+      avg: 2.5,
+      sum: 2.5,
+      perSensor: [2.5],
+      entityIds: ['sensor.rate'],
+      units: ['L/min'],
+    });
+  });
+
+  it('reports no flow for a cumulative meter', () => {
+    expect(flowOf({ 'sensor.total': makeHassEntity('sensor.total', '5', CUMULATIVE) })).toBeNull();
+  });
+
+  it('keeps a cumulative total out of the rate it is configured beside', () => {
+    const flow = flowOf({
+      'sensor.total': makeHassEntity('sensor.total', '5000', CUMULATIVE),
+      'sensor.rate': makeHassEntity('sensor.rate', '2.5', RATE('L/min')),
+    });
+    expect(flow).toMatchObject({ avg: 2.5, entityIds: ['sensor.rate'], units: ['L/min'] });
+  });
+
+  it('does not average rates in different units', () => {
+    const flow = flowOf({
+      'sensor.zone': makeHassEntity('sensor.zone', '2.5', RATE('L/min')),
+      'sensor.supply': makeHassEntity('sensor.supply', '0.3', RATE('m³/h')),
+    });
+    expect(flow).toMatchObject({
+      avg: null,
+      sum: null,
+      perSensor: [2.5, 0.3],
+      units: ['L/min', 'm³/h'],
+    });
   });
 });
 
@@ -909,12 +960,31 @@ describe('computeSubareaEnvSnapshot — hero readings from environment_config', 
       }),
       PARENT,
       {
-        'sensor.supply_flow': makeHassEntity('sensor.supply_flow', '10'),
-        'sensor.zone_flow': makeHassEntity('sensor.zone_flow', '6'),
+        'sensor.supply_flow': makeHassEntity('sensor.supply_flow', '10', RATE('L/min')),
+        'sensor.zone_flow': makeHassEntity('sensor.zone_flow', '6', RATE('L/min')),
       }
     );
     expect(snapshot.irrigationFlow?.entityIds).toEqual(['sensor.supply_flow', 'sensor.zone_flow']);
+    expect(snapshot.irrigationFlow?.units).toEqual(['L/min', 'L/min']);
     expect(snapshot.irrigationFlow?.avg).toBe(8);
+  });
+
+  it("leaves a subarea's cumulative meter out of its flow", () => {
+    const snapshot = computeSubareaEnvSnapshot(
+      makeSubarea({
+        flow_meters: [
+          { entity_id: 'sensor.supply_total', placement: 'supply' },
+          { entity_id: 'sensor.zone_flow', placement: 'default' },
+        ],
+      }),
+      PARENT,
+      {
+        'sensor.supply_total': makeHassEntity('sensor.supply_total', '5000', CUMULATIVE),
+        'sensor.zone_flow': makeHassEntity('sensor.zone_flow', '6', RATE('L/min')),
+      }
+    );
+    expect(snapshot.irrigationFlow?.entityIds).toEqual(['sensor.zone_flow']);
+    expect(snapshot.irrigationFlow?.avg).toBe(6);
   });
 
   it('aggregates temperature_sensors into temperatureReadings and the scalar avg', () => {

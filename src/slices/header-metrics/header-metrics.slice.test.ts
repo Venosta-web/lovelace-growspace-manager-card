@@ -7,10 +7,16 @@
 
 import { describe, it, expect } from 'vitest';
 import { mdiFan, mdiLightbulbOn, mdiLightbulbOff, mdiWaterPump } from '@mdi/js';
-import type { EnvSnapshot, SensorReadings } from '../environment';
+import type { HassEntity } from 'home-assistant-js-websocket';
+import { computeEnvSnapshot, type EnvSnapshot, type SensorReadings } from '../environment';
 import type { DeviceEntry, DeviceSnapshot } from '../device-state';
 import type { PlantEntity } from '../../features/plants/types';
-import type { IrrigationConfig, IrrigationStrategy, IrrigationTank } from '../../services/types';
+import {
+  createGrowspaceDevice,
+  type IrrigationConfig,
+  type IrrigationStrategy,
+  type IrrigationTank,
+} from '../../services/types';
 import { MetricKey } from '../../features/environment/constants';
 import { computeHeaderMetrics } from './index';
 
@@ -909,6 +915,60 @@ describe('Cycle N — irrigation monitoring chips', () => {
     expect(chips.find((c) => c.key === MetricKey.IRRIGATION_FLOW)).toBeUndefined();
     expect(chips.find((c) => c.key === MetricKey.POWER)).toBeUndefined();
     expect(chips.find((c) => c.key === MetricKey.ENERGY)).toBeUndefined();
+  });
+
+  describe('flow chip', () => {
+    const states = {
+      'sensor.zone_rate': {
+        state: '2.5',
+        attributes: { device_class: 'volume_flow_rate', unit_of_measurement: 'L/min' },
+      },
+      'sensor.supply_rate': {
+        state: '0.3',
+        attributes: { device_class: 'volume_flow_rate', unit_of_measurement: 'm³/h' },
+      },
+      'sensor.supply_total': {
+        state: '5',
+        attributes: {
+          device_class: 'water',
+          state_class: 'total_increasing',
+          unit_of_measurement: 'L',
+        },
+      },
+    } as unknown as Record<string, HassEntity>;
+
+    // Through the real snapshot: which meters reach the chip is half the rule.
+    function flowChip(...flowMeterSensors: string[]) {
+      const device = createGrowspaceDevice({
+        deviceId: 'gs1',
+        name: 'Tent 1',
+        environmentAttributes: { flowMeterSensors },
+      });
+      const env = computeEnvSnapshot(device, states);
+      const { chips } = computeHeaderMetrics(env, [], null, [], 'main');
+      return chips.find((c) => c.key === MetricKey.IRRIGATION_FLOW);
+    }
+
+    it("shows a rate meter in the meter's own unit", () => {
+      expect(flowChip('sensor.zone_rate')).toMatchObject({ label: 'Flow', value: '2.5 L/min' });
+    });
+
+    it('shows no flow for a cumulative meter', () => {
+      expect(flowChip('sensor.supply_total')).toBeUndefined();
+    });
+
+    it('shows only the rate where a cumulative meter is configured beside it', () => {
+      const chip = flowChip('sensor.supply_total', 'sensor.zone_rate');
+      expect(chip).toMatchObject({ value: '2.5 L/min', entityIds: ['sensor.zone_rate'] });
+      expect(chip?.multiValues).toBeUndefined();
+    });
+
+    it('shows each of several rate meters in its own unit', () => {
+      expect(flowChip('sensor.zone_rate', 'sensor.supply_rate')).toMatchObject({
+        value: 'Multiple',
+        multiValues: ['2.5 L/min', '0.3 m³/h'],
+      });
+    });
   });
 
   it('emits ph chip with formatted value', () => {

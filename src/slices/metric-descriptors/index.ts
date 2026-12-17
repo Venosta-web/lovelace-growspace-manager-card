@@ -41,6 +41,7 @@ import { resolveMetricEntityIds } from './metric-entities';
 import { computeMetricTargets } from './metric-targets';
 import type { MetricTarget, OverviewEntitySnapshot } from './metric-targets';
 import type { GrowspaceDevice } from '../../services/types';
+import { flowRateUnit } from '../../utils/flow-meter';
 
 export { resolveMetricEntityIds, metricHistoryKeys } from './metric-entities';
 export type { MetricHistoryKey } from './metric-entities';
@@ -75,6 +76,8 @@ type MetricAxis = 'auto' | { min: number; max: number };
 export interface MetricSensorRef {
   entityId: string;
   name: string;
+  /** The sensor's own unit, set where a metric's sensors need not share one. */
+  unit?: string;
 }
 
 /** Everything a chip or a graph must know about one metric. */
@@ -233,6 +236,15 @@ export function computeMetricDescriptors(
       metricSensorIds?.[key] ?? (device ? resolveMetricEntityIds(device, key, hassStates) : []);
     descriptor.sensors = _sensorsForMetric(entityIds, hassStates);
     descriptor.targets = computeMetricTargets(key, device, overviewEntity);
+
+    // Flow meters report in whatever unit the instrument has, so the configured
+    // unit is only what the metric falls back on with no rate meter to ask.
+    if (key === MetricKey.IRRIGATION_FLOW) {
+      for (const sensor of descriptor.sensors) {
+        sensor.unit = flowRateUnit(hassStates, sensor.entityId) ?? undefined;
+      }
+      descriptor.unit = descriptor.sensors[0]?.unit ?? descriptor.unit;
+    }
 
     // A snapshot can legitimately lag behind configuration during bootstrap.
     // Fan type is stable and encoded in the configured entity id, so do not

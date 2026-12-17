@@ -120,6 +120,7 @@ const defaultEnvSnapshot: EnvSnapshot = {
     sum: 2.3,
     perSensor: [2.3],
     entityIds: ['sensor.test_tent_irrigation_flow'],
+    units: ['L/min'],
   },
   power: { avg: 420, sum: 420, perSensor: [420], entityIds: ['sensor.test_tent_power'] },
   energy: { avg: 5.6, sum: 5.6, perSensor: [5.6], entityIds: ['sensor.test_tent_energy'] },

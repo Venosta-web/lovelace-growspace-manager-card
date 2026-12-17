@@ -157,12 +157,15 @@ function _makeChip(
  * Follows the "Multiple + per-sensor" pattern: when more than one sensor ID is
  * configured the chip shows "Multiple" and carries the individual formatted
  * values in multiValues so the chip component can render them side-by-side.
+ *
+ * `unit` is one suffix for every sensor, or a list parallel to the readings where
+ * each sensor has its own. A sum has a single unit, so only the former applies.
  */
 function _makeSensorReadingChip(
   key: string,
   icon: string,
   readings: SensorReadings | null,
-  unit: string,
+  unit: string | string[],
   opts: Omit<ChipOpts, 'multiValues' | 'entityIds'>,
   activeEnvGraphs: Set<string>,
   linkedGraphGroups: string[][],
@@ -172,10 +175,11 @@ function _makeSensorReadingChip(
   if (readings.avg === null && readings.perSensor.every((v) => v === null)) return null;
 
   const { entityIds, perSensor } = readings;
+  const unitAt = (index: number) => (typeof unit === 'string' ? unit : unit[index]);
 
   if (entityIds.length > 1) {
     if (useSum) {
-      const value = readings.sum !== null ? `${readings.sum.toFixed(1)}${unit}` : undefined;
+      const value = readings.sum !== null ? `${readings.sum.toFixed(1)}${unitAt(0)}` : undefined;
       if (!value) return null;
       return _makeChip(
         key,
@@ -186,7 +190,7 @@ function _makeSensorReadingChip(
         linkedGraphGroups
       );
     }
-    const multiValues = perSensor.map((v) => (v !== null ? `${v.toFixed(1)}${unit}` : '-'));
+    const multiValues = perSensor.map((v, i) => (v !== null ? `${v.toFixed(1)}${unitAt(i)}` : '-'));
     return _makeChip(
       key,
       icon,
@@ -197,7 +201,7 @@ function _makeSensorReadingChip(
     );
   }
 
-  const value = readings.avg !== null ? `${readings.avg.toFixed(1)}${unit}` : undefined;
+  const value = readings.avg !== null ? `${readings.avg.toFixed(1)}${unitAt(0)}` : undefined;
   if (!value) return null;
   return _makeChip(key, icon, value, { ...opts, entityIds }, activeEnvGraphs, linkedGraphGroups);
 }
@@ -911,11 +915,13 @@ export function computeHeaderMetrics(
   );
   if (drainVolChip) chips.push(drainVolChip);
 
+  // Rate meters only, each in the unit it reports: the snapshot leaves out the
+  // cumulative ones, whose running total is not a flow.
   const flowChip = _makeSensorReadingChip(
     MetricKey.IRRIGATION_FLOW,
     mdiWaterPump,
     envSnapshot?.irrigationFlow ?? null,
-    ' L/h',
+    (envSnapshot?.irrigationFlow?.units ?? []).map((unit) => ` ${unit}`),
     { label: 'Flow', tooltip: 'Irrigation flow rate.' },
     activeEnvGraphs,
     linkedGraphGroups
